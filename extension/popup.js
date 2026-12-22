@@ -26,7 +26,7 @@ async function init() {
     } else {
       statusEl.textContent = "Server offline";
       statusEl.className = "status-pill offline";
-      aiModeEl.textContent = "Start FastAPI on port 8000";
+      aiModeEl.textContent = "Check Server URL or internet";
     }
   }
 

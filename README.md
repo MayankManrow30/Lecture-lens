@@ -36,6 +36,12 @@ lecturelens/
 └── .gitignore
 ```
 
+## Live Production Deployment (Railway)
+- **Student Dashboard**: https://lecture-lens-production-090b8775.up.railway.app/dashboard
+- **Health Check**: https://lecture-lens-production-090b8775.up.railway.app/health
+- **Privacy Policy**: https://lecture-lens-production-090b8775.up.railway.app/privacy
+- **API Docs**: https://lecture-lens-production-090b8775.up.railway.app/docs
+
 ## Quick Start (3 Steps)
 
 ### 1. Start the FastAPI Server + Student Dashboard

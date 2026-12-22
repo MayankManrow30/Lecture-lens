@@ -5,7 +5,7 @@
  * Stores NO state in global variables — everything lives in chrome.storage.local.
  */
 
-const DEFAULT_SERVER_URL = "http://127.0.0.1:8001";
+const DEFAULT_SERVER_URL = "https://lecture-lens-production-090b8775.up.railway.app";
 
 async function getConfig() {
   const data = await chrome.storage.local.get(["serverUrl", "deviceId"]);
@@ -37,7 +37,7 @@ async function apiRequest({ path, method = "GET", body = null }) {
     response = await fetch(url, options);
   } catch (err) {
     throw new Error(
-      `Cannot reach LectureLens server at ${serverUrl}. Start FastAPI (uvicorn main:app --port 8000) and retry.`
+      `Cannot reach LectureLens server at ${serverUrl}. Check your internet connection or server URL in the extension popup.`
     );
   }
 
