@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: lecturelens-api
+    runtime: python
+    rootDir: .
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: cd server && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: ALLOW_OFFLINE_FALLBACK
+        value: "true"
+      - key: DB_PATH
+        value: /tmp/lecturelens.db

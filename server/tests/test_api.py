@@ -1,0 +1,229 @@
+"""Comprehensive unit & integration tests for LectureLens 2.0 API.
+
+Run with:
+    python3 -m unittest discover -s server/tests -v
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+# Use isolated temp DB for every test run
+_TMP_DB = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_TMP_DB.close()
+os.environ["DB_PATH"] = _TMP_DB.name
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["GROQ_API_KEY"] = ""
+os.environ["ALLOW_OFFLINE_FALLBACK"] = "true"
+
+SERVER_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SERVER_DIR))
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import ai  # noqa: E402
+import db  # noqa: E402
+import main  # noqa: E402
+
+db.init_db(_TMP_DB.name)
+client = TestClient(main.app)
+
+
+SAMPLE_LECTURE = {
+    "video_id": "test-newton-01",
+    "title": "Newton Laws Crash Course",
+    "duration": 360,
+    "channel": "Physics Tutor",
+    "transcript": [
+        {"start": 0, "duration": 20, "text": "Inertia is defined as resistance to any change in motion."},
+        {"start": 25, "duration": 25, "text": "Newton second law gives force equals mass times acceleration, F = m * a."},
+        {"start": 60, "duration": 30, "text": "For example, let's solve a 5 kg block with 2 m/s^2 acceleration giving 10 N."},
+        {"start": 100, "duration": 30, "text": "Momentum is defined as mass times velocity p = m * v."},
+        {"start": 140, "duration": 30, "text": "Kinetic energy is given by KE = 1/2 m v^2 and grows quadratically with speed."},
+        {"start": 190, "duration": 30, "text": "Thanks for subscribing and check the course links in the description."},
+    ],
+}
+
+
+class TestLectureLensAPI(unittest.TestCase):
+    def test_01_health_and_dashboard(self):
+        r = client.get("/health")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["status"], "ok")
+
+        d = client.get("/dashboard")
+        self.assertEqual(d.status_code, 200)
+        self.assertIn("LectureLens 2.0", d.text)
+
+    def test_02_bad_ai_output_does_not_crash(self):
+        # Verify safe_parse_json handles junk gracefully
+        self.assertIsNone(ai.safe_parse_json("not json at all {{{"))
+        self.assertIsNone(ai.safe_parse_json("```json\n[1, 2, 3]\n```"))
+        self.assertEqual(ai.safe_parse_json('here you go: ```json\n{"ok": true}\n```'), {"ok": True})
+
+        # Simulate Gemini returning garbage string -> server falls back safely without crashing
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"}), mock.patch.object(
+            ai, "_call_gemini", return_value="COMPLETELY BROKEN OUTPUT !!!"
+        ):
+            data, source = ai.generate_topics("Broken Test", SAMPLE_LECTURE["transcript"], 240)
+            self.assertEqual(source, "offline-fallback")
+            self.assertTrue(len(data["topics"]) >= 1)
+
+    def test_03_create_lecture_and_caching(self):
+        r1 = client.post("/lectures", json=SAMPLE_LECTURE)
+        self.assertEqual(r1.status_code, 200)
+        body1 = r1.json()
+        self.assertFalse(body1["cached"])
+        self.assertGreaterEqual(len(body1["topics"]), 2)
+        for t in body1["topics"]:
+            self.assertIn(t["type"], ("key", "definition", "example"))
+            self.assertLess(t["start"], t["end"])
+
+        # Second call returns cached topics
+        r2 = client.post("/lectures", json=SAMPLE_LECTURE)
+        self.assertEqual(r2.status_code, 200)
+        self.assertTrue(r2.json()["cached"])
+
+    def test_04_tutor_timestamps_and_off_topic_refusal(self):
+        # On-topic English
+        r_on = client.post(
+            "/ask",
+            json={"video_id": "test-newton-01", "question": "What is momentum?", "language": "English"},
+        )
+        self.assertEqual(r_on.status_code, 200)
+        self.assertTrue(r_on.json()["covered"])
+        self.assertGreaterEqual(len(r_on.json()["timestamps"]), 1)
+
+        # On-topic Hinglish
+        r_hi = client.post(
+            "/ask",
+            json={"video_id": "test-newton-01", "question": "What is inertia?", "language": "Hinglish"},
+        )
+        self.assertEqual(r_hi.status_code, 200)
+        self.assertEqual(r_hi.json()["language"], "Hinglish")
+        self.assertTrue(r_hi.json()["covered"])
+
+        # Off-topic politely refused
+        r_off = client.post(
+            "/ask",
+            json={"video_id": "test-newton-01", "question": "How do I bake chocolate cake?", "language": "English"},
+        )
+        self.assertEqual(r_off.status_code, 200)
+        self.assertFalse(r_off.json()["covered"])
+        self.assertEqual(r_off.json()["timestamps"], [])
+        self.assertIn("does not cover", r_off.json()["answer"].lower())
+
+    def test_05_quiz_and_mistake_replay(self):
+        topics = client.get("/lectures/test-newton-01").json()["topics"]
+        tid = topics[0]["id"]
+        q1 = client.post("/quiz", json={"topic_id": tid})
+        self.assertEqual(q1.status_code, 200)
+        qs = q1.json()["questions"]
+        self.assertGreaterEqual(len(qs), 2)
+        for q in qs:
+            self.assertIn("start", q)
+            self.assertGreaterEqual(len(q["options"]), 2)
+
+        # Mistake replay: similar question
+        q2 = client.post("/quiz", json={"topic_id": tid, "similar_to": qs[0]["question"]})
+        self.assertEqual(q2.status_code, 200)
+        self.assertGreaterEqual(len(q2.json()["questions"]), 1)
+
+    def test_06_exam_plan_and_exam_match(self):
+        r = client.post(
+            "/plan",
+            json={
+                "device_id": "dev-test",
+                "video_id": "test-newton-01",
+                "date": "2026-12-30",
+                "level": "Intermediate",
+                "syllabus": "Momentum and Newton laws",
+                "papers": "Q1. State the formula for momentum and define it.\nQ2. Explain quantum teleportation in detail.",
+            },
+        )
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertGreaterEqual(len(body["matches"]), 1)
+        # Actual question text must be preserved
+        matched_questions = " ".join(m["exam_question"] for m in body["matches"])
+        self.assertIn("momentum", matched_questions.lower())
+        # Quantum teleportation has no match and must not appear
+        self.assertNotIn("quantum", matched_questions.lower())
+        self.assertGreater(body["recommended_minutes"], 0)
+
+    def test_07_marks_search_and_sheet(self):
+        m1 = client.post(
+            "/marks",
+            json={"device_id": "dev-test", "video_id": "test-newton-01", "second": 100, "kind": "lost", "note": "Missed momentum units"},
+        )
+        m2 = client.post(
+            "/marks",
+            json={"device_id": "dev-test", "video_id": "test-newton-01", "second": 25, "kind": "got", "note": "Clear"},
+        )
+        m3 = client.post(
+            "/marks",
+            json={"device_id": "dev-test", "video_id": "test-newton-01", "second": 140, "kind": "wrong", "note": "Forgot 1/2"},
+        )
+        self.assertEqual(m1.status_code, 200)
+        self.assertEqual(m2.status_code, 200)
+        self.assertEqual(m3.status_code, 200)
+
+        s = client.get("/search?q=momentum")
+        self.assertEqual(s.status_code, 200)
+        self.assertGreaterEqual(s.json()["count"], 1)
+        self.assertIn("&t=100s", s.json()["results"][0]["url"])
+
+        sheet = client.get("/sheet/test-newton-01?device_id=dev-test")
+        self.assertEqual(sheet.status_code, 200)
+        self.assertGreaterEqual(len(sheet.json()["lost_marks"]), 1)
+        self.assertGreaterEqual(len(sheet.json()["wrong_answers"]), 1)
+
+        sheet_html = client.get("/sheet/test-newton-01/print?device_id=dev-test")
+        self.assertEqual(sheet_html.status_code, 200)
+        self.assertIn("Exam Night Sheet", sheet_html.text)
+
+    def test_08_phase3_and_dashboard_summary(self):
+        topics = client.get("/lectures/test-newton-01").json()["topics"]
+        tid = topics[0]["id"]
+
+        tb = client.post("/teachback", json={"topic_id": tid, "explanation": "Inertia resists change in motion."})
+        self.assertEqual(tb.status_code, 200)
+        self.assertIn("score", tb.json())
+
+        ex = client.post("/explain", json={"video_id": "test-newton-01", "second": 25, "language": "English"})
+        self.assertEqual(ex.status_code, 200)
+        self.assertTrue(len(ex.json()["explanation"]) > 10)
+
+        br = client.post("/board", json={"image": "data:image/jpeg;base64,tiny", "video_id": "test-newton-01", "second": 30})
+        self.assertEqual(br.status_code, 200)
+        self.assertFalse(br.json()["readable"])
+
+        mb = client.post("/basics", json={"topic_id": tid})
+        self.assertEqual(mb.status_code, 200)
+        self.assertGreaterEqual(len(mb.json()["checks"]), 1)
+
+        mw = client.post("/mywords", json={"video_id": "test-newton-01", "second_teacher_text": "inertia, linear momentum"})
+        self.assertEqual(mw.status_code, 200)
+        self.assertGreaterEqual(len(mw.json()["mappings"]), 2)
+
+        df = client.post("/derive", json={"formula": "KE = 1/2 m v^2"})
+        self.assertEqual(df.status_code, 200)
+        self.assertIn("ai-generated", df.json()["ai_notice"].lower())
+        self.assertTrue(df.json()["graph"]["enabled"])
+
+        dash = client.get("/dashboard/summary?device_id=dev-test")
+        self.assertEqual(dash.status_code, 200)
+        stats = dash.json()["stats"]
+        self.assertEqual(stats["lectures_count"], 1)
+        self.assertEqual(stats["lost_count"], 1)
+        self.assertEqual(stats["wrong_count"], 1)
+        self.assertEqual(stats["got_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>LectureLens 2.0</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="pop-header">
+    <div class="pop-brand">
+      <img src="icons/icon-48.png" alt="LectureLens" width="24" height="24">
+      <div>
+        <h1>LectureLens 2.0</h1>
+        <span id="server-status" class="status-pill checking">Checking server…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="pop-body">
+    <button id="btn-open-dashboard" class="btn-primary" type="button">Open Student Dashboard</button>
+    <button id="btn-toggle-sidebar" class="btn-secondary" type="button">Toggle YouTube Sidebar</button>
+
+    <div class="field-group">
+      <label for="server-url">FastAPI Server URL</label>
+      <div class="row">
+        <input id="server-url" type="url" placeholder="http://127.0.0.1:8001">
+        <button id="btn-save-url" class="btn-small" type="button">Save</button>
+      </div>
+      <p id="save-msg" class="hint" hidden></p>
+    </div>
+
+    <div class="device-box">
+      <span class="label">Sync Device ID</span>
+      <code id="device-id">—</code>
+      <button id="btn-copy-id" class="btn-link" type="button">Copy</button>
+    </div>
+  </main>
+
+  <footer class="pop-footer">
+    <span id="ai-mode">AI Mode: —</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

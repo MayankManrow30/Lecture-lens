@@ -1,0 +1,11 @@
+.git
+.env
+server/.env
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.py[cod]
+*.zip
+CHROMEWEBSTORE.md
+store-assets/

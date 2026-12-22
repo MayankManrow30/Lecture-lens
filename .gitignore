@@ -1,0 +1,26 @@
+# Secrets & local config
+.env
+server/.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Store packaging artifacts
+*.zip
+*.crx
+*.pem
+CHROMEWEBSTORE.md

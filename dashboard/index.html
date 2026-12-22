@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("ll-color-scheme");
+      document.querySelector('meta[name="color-scheme"]').content = saved || "light dark";
+    } catch {}
+  </script>
+  <title>LectureLens 2.0 — Student Dashboard</title>
+  <link rel="stylesheet" href="/dashboard/assets/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">LL</span>
+        <div>
+          <h1>LectureLens 2.0</h1>
+          <p class="subtitle">Student Study Dashboard</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="ai-status-pill" class="pill pill-neutral">Checking server…</span>
+        <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="Toggle color theme">
+          <span class="theme-label-light">☾ Dark</span>
+          <span class="theme-label-dark">☀ Light</span>
+        </button>
+        <button id="btn-refresh" class="btn btn-primary" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <nav class="tablist-wrap" aria-label="Dashboard sections">
+      <div class="tablist" role="tablist" aria-label="Student dashboard tabs">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">Overview</button>
+        <button type="button" role="tab" id="tab-lectures" aria-selected="false" data-panel="panel-lectures">My Lectures</button>
+        <button type="button" role="tab" id="tab-planner" aria-selected="false" data-panel="panel-planner">Exam Planner &amp; Match</button>
+        <button type="button" role="tab" id="tab-revise" aria-selected="false" data-panel="panel-revise">Revise &amp; Weak Spots</button>
+        <button type="button" role="tab" id="tab-search" aria-selected="false" data-panel="panel-search">Search Lectures</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-panel="panel-settings">Settings</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="global-banner" class="banner banner-error" role="alert" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- OVERVIEW PANEL -->
+    <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <span class="kpi-label">Exam Countdown</span>
+          <strong id="kpi-days" class="kpi-value">—</strong>
+          <span id="kpi-level" class="kpi-sub">Set your exam date</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Lectures Opened</span>
+          <strong id="kpi-lectures" class="kpi-value">0</strong>
+          <span id="kpi-topics" class="kpi-sub">0 topics mapped</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Focused Study Plan</span>
+          <strong id="kpi-minutes" class="kpi-value">0 min</strong>
+          <span id="kpi-matched" class="kpi-sub">0 past-paper matches</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Weak Spots</span>
+          <strong id="kpi-weak" class="kpi-value">0</strong>
+          <span id="kpi-got" class="kpi-sub">0 Got it · 0 Doubts</span>
+        </article>
+      </div>
+
+      <div class="two-col">
+        <article class="card">
+          <div class="card-head">
+            <h2>Confidence Breakdown</h2>
+            <span id="confidence-pct" class="pill pill-teal">—</span>
+          </div>
+          <div class="confidence-bar" aria-label="Confidence breakdown">
+            <div id="bar-got" class="cbar-got" style="width: 0%"></div>
+            <div id="bar-lost" class="cbar-lost" style="width: 0%"></div>
+            <div id="bar-wrong" class="cbar-wrong" style="width: 0%"></div>
+            <div id="bar-doubt" class="cbar-doubt" style="width: 0%"></div>
+          </div>
+          <div class="legend">
+            <span><i class="dot dot-got"></i>Got it (<b id="leg-got">0</b>)</span>
+            <span><i class="dot dot-lost"></i>Lost (<b id="leg-lost">0</b>)</span>
+            <span><i class="dot dot-wrong"></i>Wrong (<b id="leg-wrong">0</b>)</span>
+            <span><i class="dot dot-doubt"></i>Doubts (<b id="leg-doubt">0</b>)</span>
+          </div>
+          <div class="divider"></div>
+          <p class="muted">Need data to try the dashboard right away?</p>
+          <button id="btn-seed-demo" class="btn btn-secondary" type="button">Load Sample Physics Lecture</button>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Revise First (Weak Topics)</h2>
+            <button id="btn-goto-revise" class="btn-link" type="button">See all →</button>
+          </div>
+          <div id="weak-topics-list" class="stack-list">
+            <p class="muted">No weak spots recorded yet. Tap “Lost” in the Chrome extension while watching.</p>
+          </div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <h2>Recent Study Activity</h2>
+        </div>
+        <div id="recent-activity-list" class="stack-list">
+          <p class="muted">No activity recorded yet.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- LECTURES PANEL -->
+    <section id="panel-lectures" role="tabpanel" aria-labelledby="tab-lectures" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2 id="lectures-table-caption">Opened Lectures</h2>
+          <button id="btn-toggle-import" class="btn btn-secondary" type="button">+ Import Transcript</button>
+        </div>
+
+        <form id="import-form" class="subcard stack" hidden>
+          <h3>Import a Lecture Manually</h3>
+          <div class="form-row">
+            <label>Video ID or YouTube URL
+              <input id="imp-video-id" class="input" type="text" required placeholder="e.g. dQw4w9WgXcQ">
+            </label>
+            <label>Lecture Title
+              <input id="imp-title" class="input" type="text" required placeholder="e.g. Thermodynamics Chapter 1">
+            </label>
+          </div>
+          <label>Timestamped Transcript (one line per segment: <code>0:00 text...</code>)
+            <textarea id="imp-transcript" class="textarea" rows="5" required placeholder="0:00 Heat is defined as energy transferred due to temperature difference.&#10;1:10 For example, when ice melts in warm water..."></textarea>
+          </label>
+          <div class="row-end">
+            <button type="submit" class="btn btn-primary">Save &amp; Generate Topic Map</button>
+          </div>
+        </form>
+
+        <div tabindex="0" role="region" aria-labelledby="lectures-table-caption" class="table-wrapper">
+          <table class="data-table lectures-table">
+            <thead>
+              <tr>
+                <th>Lecture</th>
+                <th>Duration</th>
+                <th>Topics</th>
+                <th>Exam Matches</th>
+                <th>Marks</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="lectures-tbody">
+              <tr><td colspan="6" class="muted">Loading lectures…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <article id="lecture-detail-card" class="card" hidden>
+        <div class="card-head">
+          <div>
+            <h2 id="detail-title">Lecture Details</h2>
+            <p id="detail-meta" class="muted"></p>
+          </div>
+          <div class="row">
+            <a id="detail-sheet-link" class="btn btn-primary" target="_blank" rel="noopener">Print Exam Night Sheet</a>
+            <button id="detail-close" class="btn btn-ghost" type="button">Close</button>
+          </div>
+        </div>
+        <div id="detail-colour-bar" class="detail-bar"></div>
+        <div id="detail-topics-list" class="stack-list"></div>
+      </article>
+    </section>
+
+    <!-- EXAM PLANNER & MATCH PANEL -->
+    <section id="panel-planner" role="tabpanel" aria-labelledby="tab-planner" hidden>
+      <div class="two-col">
+        <form id="plan-form" class="card stack">
+          <div class="card-head">
+            <h2>Exam Planner &amp; Exam Match</h2>
+          </div>
+          <div class="form-row">
+            <label>Exam Date
+              <input id="plan-date" class="input" type="date">
+            </label>
+            <label>Preparation Level
+              <select id="plan-level" class="input">
+                <option value="Beginner">Beginner</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Revision / Night Before">Revision / Night Before</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Default Tutor Language
+              <select id="plan-lang" class="input">
+                <option value="English">Simple English</option>
+                <option value="Hinglish">Hinglish</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input id="plan-autoskip" type="checkbox" checked>
+              <span>Enable Auto-skip for low-priority segments</span>
+            </label>
+          </div>
+          <label>Syllabus (paste topics/units)
+            <textarea id="plan-syllabus" class="textarea" rows="4" placeholder="Paste your exam syllabus here…"></textarea>
+          </label>
+          <label>Past-Paper Questions (one per line — topics get tagged with exact matching questions)
+            <textarea id="plan-papers" class="textarea" rows="5" placeholder="Q1. State Newton's second law and derive F = ma.&#10;Q2. Define kinetic energy with a solved example."></textarea>
+          </label>
+          <div class="row-end">
+            <button type="submit" class="btn btn-primary">Save Plan &amp; Run Exam Match</button>
+          </div>
+        </form>
+
+        <article class="card stack">
+          <h2>Exam Match Results</h2>
+          <p id="plan-tip" class="muted">Save your exam date and past-paper questions to tag matching topics across all lectures.</p>
+          <div id="plan-matches-list" class="stack-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- REVISE & WEAK SPOTS PANEL -->
+    <section id="panel-revise" role="tabpanel" aria-labelledby="tab-revise" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2 id="marks-table-caption">Saved Marks, Mistakes &amp; Parked Doubts</h2>
+          <div class="filter-pills" role="group" aria-label="Filter marks by kind">
+            <button type="button" class="pill-btn active" data-kind="">All</button>
+            <button type="button" class="pill-btn" data-kind="lost">Lost</button>
+            <button type="button" class="pill-btn" data-kind="wrong">Wrong</button>
+            <button type="button" class="pill-btn" data-kind="doubt">Doubts</button>
+            <button type="button" class="pill-btn" data-kind="got">Got it</button>
+          </div>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="marks-table-caption" class="table-wrapper">
+          <table class="data-table marks-table">
+            <thead>
+              <tr>
+                <th>Lecture</th>
+                <th>Type</th>
+                <th>Time</th>
+                <th>Note</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="marks-tbody">
+              <tr><td colspan="5" class="muted">No marks saved yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEARCH PANEL -->
+    <section id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden>
+      <div class="card stack">
+        <h2>Search My Lectures</h2>
+        <p class="muted">Search across every transcript opened with the Chrome extension or imported here.</p>
+        <form id="search-form" class="row">
+          <input id="search-input" class="input" type="search" required placeholder="Search a concept, formula, or keyword (e.g. momentum, entropy)…">
+          <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+        <div id="search-results" class="stack-list"></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS PANEL -->
+    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="two-col">
+        <article class="card stack">
+          <h2>Extension Sync &amp; Server</h2>
+          <p class="muted">Paste your Chrome extension’s Device ID here so both stay synced to the same marks and exam plan.</p>
+          <label>Device ID
+            <input id="set-device-id" class="input" type="text" placeholder="ll-xxxxxxxxxxxx">
+          </label>
+          <div class="row-end">
+            <button id="btn-save-device" class="btn btn-primary" type="button">Apply Device ID</button>
+          </div>
+          <div class="divider"></div>
+          <h3>Appearance</h3>
+          <div class="theme-picker" role="radiogroup" aria-label="Color theme preference">
+            <button type="button" class="pill-btn" data-theme="light dark">System</button>
+            <button type="button" class="pill-btn" data-theme="light">Light</button>
+            <button type="button" class="pill-btn" data-theme="dark">Dark</button>
+          </div>
+        </article>
+
+        <article class="card stack">
+          <h2>AI Provider Status</h2>
+          <div id="settings-ai-info" class="stack-list">
+            <p class="muted">Loading server status…</p>
+          </div>
+          <div class="divider"></div>
+          <p class="muted">
+            API keys live only in <code>server/.env</code> — never inside the Chrome extension.
+            Add <code>GEMINI_API_KEY</code> (and optionally <code>GROQ_API_KEY</code> as backup) and restart the server.
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="/dashboard/assets/app.js"></script>
+</body>
+</html>
