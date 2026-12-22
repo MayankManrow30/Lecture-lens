@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r ./server/requirements.txt
 
 COPY server ./server
 COPY dashboard ./dashboard
+COPY extension ./extension
 COPY PRIVACY.md ./PRIVACY.md
 
 ENV PORT=8000

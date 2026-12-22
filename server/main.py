@@ -194,6 +194,196 @@ def serve_dashboard():
     return FileResponse(str(index))
 
 
+@app.get("/download/extension", include_in_schema=False)
+def download_extension():
+    """Dynamically build and stream lecturelens-extension.zip from extension/."""
+    import io
+    import zipfile
+    from fastapi.responses import StreamingResponse
+
+    ext_dir = BASE_DIR.parent / "extension"
+    if not ext_dir.exists():
+        raise HTTPException(status_code=404, detail="Extension folder not found")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(ext_dir.rglob("*")):
+            if not file_path.is_file():
+                continue
+            rel = file_path.relative_to(ext_dir)
+            rel_str = rel.as_posix()
+            if rel.name.startswith(".") or ".env" in rel_str or "CHROMEWEBSTORE" in rel_str:
+                continue
+            zf.write(file_path, arcname=rel_str)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="lecturelens-extension.zip"'},
+    )
+
+
+@app.get("/install", response_class=HTMLResponse, include_in_schema=False)
+def serve_install_page():
+    """Clean shareable landing & download page for friends and seniors."""
+    page = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>LectureLens 2.0 — Download & Install</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --accent: #0d9488;
+    --accent-hover: #0f766e;
+    --accent-soft: light-dark(#ccfbf1, #134e4a);
+    --accent-text: light-dark(#0f766e, #5eead4);
+    --bg: light-dark(#f8fafc, #0b1120);
+    --surface: light-dark(#ffffff, #131c31);
+    --surface-2: light-dark(#f1f5f9, #1c2842);
+    --border: light-dark(#e2e8f0, #2b3a55);
+    --text: light-dark(#0f172a, #f1f5f9);
+    --muted: light-dark(#64748b, #94a3b8);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    padding: 28px 18px 48px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    text-align: center;
+    box-shadow: 0 8px 28px light-dark(rgba(15,23,42,0.06), rgba(0,0,0,0.35));
+  }
+  .logo {
+    display: inline-grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 15px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 800;
+    font-size: 22px;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
+  .lead { margin: 0 auto 22px; max-width: 540px; color: var(--muted); font-size: 15px; }
+  .bar-demo {
+    display: flex;
+    height: 10px;
+    max-width: 420px;
+    margin: 0 auto 22px;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar-demo span:nth-child(1) { width: 46%; background: #0d9488; }
+  .bar-demo span:nth-child(2) { width: 29%; background: #f59e0b; }
+  .bar-demo span:nth-child(3) { width: 25%; background: #ec4899; }
+  .cta-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 22px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 14.5px;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary { background: var(--surface-2); color: var(--text); }
+  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px 24px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 18px; color: var(--accent-text); }
+  ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+  li strong { color: var(--text); }
+  code {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 12.5px;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .feat {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+  .feat strong { display: block; margin-bottom: 3px; color: var(--text); }
+  .feat span { color: var(--muted); }
+  footer { text-align: center; font-size: 12px; color: var(--muted); }
+  footer a { color: var(--accent-text); text-decoration: none; }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <div class="logo" aria-hidden="true">LL</div>
+      <h1>LectureLens 2.0</h1>
+      <p class="lead">Turn any YouTube lecture into an exam-focused study session with topic maps, timestamped English/Hinglish tutoring, quizzes, Exam Match, and a live Student Dashboard.</p>
+      <div class="bar-demo" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="/download/extension">⬇ Download Chrome Extension (.zip)</a>
+        <a class="btn btn-secondary" href="/dashboard">Open Student Dashboard</a>
+      </div>
+      <p class="note">Free · Works in Chrome, Brave, Edge &amp; Arc · No API key or Python setup needed</p>
+    </section>
+
+    <section class="card">
+      <h2>Install in 30 Seconds</h2>
+      <ol>
+        <li>Click <strong>Download Chrome Extension (.zip)</strong> above and <strong>unzip/extract</strong> the folder on your computer.</li>
+        <li>Open <code>chrome://extensions</code> in your browser (or <code>edge://extensions</code> / <code>brave://extensions</code>).</li>
+        <li>Turn <strong>ON</strong> the <strong>Developer mode</strong> toggle in the top-right corner.</li>
+        <li>Click <strong>Load unpacked</strong> and select the unzipped <code>lecturelens-extension</code> folder.</li>
+        <li>Open any YouTube lecture with captions — the colour bar and study sidebar appear automatically!</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>What You Get</h2>
+      <div class="grid">
+        <div class="feat"><strong>Topic Map &amp; Colour Bar</strong><span>Teal = key, orange = definition, pink = example. Click any part to jump.</span></div>
+        <div class="feat"><strong>Lecture Tutor (EN / Hinglish)</strong><span>Answers strictly from the transcript with clickable timestamps.</span></div>
+        <div class="feat"><strong>Exam Plan &amp; Exam Match</strong><span>Paste past-paper questions to tag matching topics and skip extras.</span></div>
+        <div class="feat"><strong>Quizzes &amp; Mistake Replay</strong><span>Wrong answers replay the exact second and ask a similar question.</span></div>
+        <div class="feat"><strong>Stuck Detector &amp; Got it / Lost</strong><span>Detects rewinds and pins your weak spots right on the bar.</span></div>
+        <div class="feat"><strong>Exam Night Sheet &amp; Extras</strong><span>Printable 1-page sheet, Search, Teach It Back, Board Reader, My Words &amp; Formula Graph.</span></div>
+      </div>
+    </section>
+
+    <footer>
+      <a href="/dashboard">Student Dashboard</a> · <a href="/privacy">Privacy Policy</a> · <a href="/health">Server Status</a>
+    </footer>
+  </main>
+</body>
+</html>"""
+    return HTMLResponse(content=page)
+
+
 @app.get("/privacy", include_in_schema=False)
 def serve_privacy():
     privacy = BASE_DIR.parent / "PRIVACY.md"
