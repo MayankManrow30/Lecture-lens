@@ -1,10 +1,10 @@
 /**
- * LectureLens 2.0 — YouTube Caption Reader
+ * LectureLens 2.1 — Bulletproof 4-Layer YouTube Caption Reader
  *
- * Uses a 3-layer extraction strategy so switching videos without reloading works reliably:
- *   1. Parse captionTracks from the watch page HTML / ytInitialPlayerResponse -> timedtext JSON3 (or XML)
- *   2. Scrape YouTube's built-in transcript panel DOM if available
- *   3. Return a clear error so the user can paste a transcript manually as fallback
+ *   Layer 1: Innertube Player API (ANDROID/WEB client) from user's Chrome session
+ *   Layer 2: Inline document <script> ytInitialPlayerResponse + watch HTML timedtext
+ *   Layer 3: Auto-open YouTube Transcript Panel & scrape old/new DOM segment elements
+ *   Layer 4: Server-side fallback (POST /transcript/fetch using youtube-transcript-api)
  */
 
 window.LectureLensCaptions = (function () {
@@ -16,6 +16,8 @@ window.LectureLensCaptions = (function () {
       }
       const shorts = url.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
       if (shorts) return shorts[1];
+      const embed = url.pathname.match(/^\/embed\/([a-zA-Z0-9_-]{6,})/);
+      if (embed) return embed[1];
       return "";
     } catch {
       return "";
@@ -24,7 +26,7 @@ window.LectureLensCaptions = (function () {
 
   function decodeHtmlEntities(str) {
     const txt = document.createElement("textarea");
-    txt.innerHTML = str;
+    txt.innerHTML = String(str || "");
     return txt.value;
   }
 
@@ -50,35 +52,26 @@ window.LectureLensCaptions = (function () {
     };
   }
 
-  function extractJsonAfterMarker(html, marker) {
-    const idx = html.indexOf(marker);
+  function extractJsonAfterMarker(text, marker) {
+    const idx = text.indexOf(marker);
     if (idx === -1) return null;
-    const start = html.indexOf("{", idx + marker.length);
+    const start = text.indexOf("{", idx + marker.length);
     if (start === -1) return null;
     let depth = 0;
     let inStr = false;
     let escape = false;
-    for (let i = start; i < html.length; i++) {
-      const ch = html[i];
-      if (escape) {
-        escape = false;
-        continue;
-      }
-      if (ch === "\\") {
-        escape = true;
-        continue;
-      }
-      if (ch === '"') {
-        inStr = !inStr;
-        continue;
-      }
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (escape) { escape = false; continue; }
+      if (ch === "\\") { escape = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
       if (inStr) continue;
       if (ch === "{") depth++;
       else if (ch === "}") {
         depth--;
         if (depth === 0) {
           try {
-            return JSON.parse(html.slice(start, i + 1));
+            return JSON.parse(text.slice(start, i + 1));
           } catch {
             return null;
           }
@@ -120,50 +113,132 @@ window.LectureLensCaptions = (function () {
 
   function parseTimedTextXml(xmlText) {
     const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-    const nodes = Array.from(doc.querySelectorAll("text"));
+    const nodes = Array.from(doc.querySelectorAll("text, p"));
     return nodes
-      .map((n) => ({
-        start: Math.max(0, parseFloat(n.getAttribute("start") || "0")),
-        duration: Math.max(0, parseFloat(n.getAttribute("dur") || "0")),
-        text: decodeHtmlEntities(n.textContent || "").replace(/\s+/g, " ").trim(),
-      }))
+      .map((n) => {
+        const startAttr = n.getAttribute("start");
+        const tAttr = n.getAttribute("t");
+        const durAttr = n.getAttribute("dur") || n.getAttribute("d") || "0";
+        const start = startAttr !== null ? parseFloat(startAttr) : parseFloat(tAttr || "0") / 1000;
+        const duration = startAttr !== null ? parseFloat(durAttr) : parseFloat(durAttr) / 1000;
+        return {
+          start: Math.max(0, Number.isFinite(start) ? start : 0),
+          duration: Math.max(0, Number.isFinite(duration) ? duration : 0),
+          text: decodeHtmlEntities(n.textContent || "").replace(/\s+/g, " ").trim(),
+        };
+      })
       .filter((s) => s.text.length > 0);
   }
 
   async function fetchTrackSegments(track) {
     if (!track?.baseUrl) return [];
-    const base = track.baseUrl;
-    const json3Url = base.includes("fmt=") ? base.replace(/fmt=[^&]+/, "fmt=json3") : `${base}&fmt=json3`;
-    try {
-      const res = await fetch(json3Url, { credentials: "include" });
-      if (res.ok) {
-        const raw = await res.text();
-        if (raw.trim().startsWith("{")) {
-          const segs = parseJson3(JSON.parse(raw));
+    const rawUrl = String(track.baseUrl);
+    const urls = [
+      rawUrl.includes("fmt=") ? rawUrl.replace(/fmt=[^&]+/, "fmt=json3") : `${rawUrl}&fmt=json3`,
+      rawUrl,
+    ];
+    for (const u of urls) {
+      try {
+        const res = await fetch(u, { credentials: "include" });
+        if (!res.ok) continue;
+        const body = await res.text();
+        if (!body || !body.trim()) continue;
+        if (body.trim().startsWith("{")) {
+          const segs = parseJson3(JSON.parse(body));
           if (segs.length) return segs;
         }
-        if (raw.includes("<text")) {
-          const segs = parseTimedTextXml(raw);
+        if (body.includes("<text") || body.includes("<p ")) {
+          const segs = parseTimedTextXml(body);
           if (segs.length) return segs;
         }
+      } catch {
+        // try next URL
       }
-    } catch {
-      // fall through to raw URL
-    }
-
-    const res2 = await fetch(base, { credentials: "include" });
-    if (res2.ok) {
-      const xml = await res2.text();
-      return parseTimedTextXml(xml);
     }
     return [];
   }
 
-  async function fetchViaWatchHtml(videoId) {
+  // Layer 1: YouTube Innertube player API (works directly in user's Chrome session)
+  async function fetchViaInnertube(videoId) {
+    const clients = [
+      {
+        clientName: "ANDROID",
+        clientVersion: "20.10.38",
+        hl: "en",
+        gl: "US",
+      },
+      {
+        clientName: "WEB",
+        clientVersion: "2.20251201.00.00",
+        hl: "en",
+      },
+    ];
+
+    for (const client of clients) {
+      try {
+        const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            context: { client },
+            videoId,
+          }),
+        });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        const track = pickBestTrack(tracks);
+        if (!track) continue;
+        const segments = await fetchTrackSegments(track);
+        if (segments.length > 0) {
+          return {
+            segments,
+            title: data?.videoDetails?.title || "",
+            duration: Number(data?.videoDetails?.lengthSeconds || 0),
+            channel: data?.videoDetails?.author || "",
+            source: `innertube-${client.clientName.toLowerCase()}`,
+          };
+        }
+      } catch {
+        // continue to next client
+      }
+    }
+    return { segments: [] };
+  }
+
+  // Layer 2: Inline scripts in current page or fetched watch HTML
+  async function fetchViaPlayerResponse(videoId) {
+    // 2a. Check current DOM scripts first (no network roundtrip!)
+    const scripts = Array.from(document.querySelectorAll("script"));
+    for (const sc of scripts) {
+      const txt = sc.textContent || "";
+      if (!txt.includes("captionTracks")) continue;
+      const player =
+        extractJsonAfterMarker(txt, "var ytInitialPlayerResponse = ") ||
+        extractJsonAfterMarker(txt, "ytInitialPlayerResponse = ");
+      const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      const matchId = player?.videoDetails?.videoId;
+      if (matchId && matchId !== videoId) continue;
+      const track = pickBestTrack(tracks);
+      if (track) {
+        const segs = await fetchTrackSegments(track);
+        if (segs.length) {
+          return {
+            segments: segs,
+            title: player?.videoDetails?.title || "",
+            duration: Number(player?.videoDetails?.lengthSeconds || 0),
+            channel: player?.videoDetails?.author || "",
+            source: "dom-script",
+          };
+        }
+      }
+    }
+
+    // 2b. Re-fetch watch page HTML
     const res = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
       credentials: "include",
     });
-    if (!res.ok) return { segments: [], title: "" };
+    if (!res.ok) return { segments: [] };
     const html = await res.text();
     const player =
       extractJsonAfterMarker(html, "var ytInitialPlayerResponse = ") ||
@@ -177,6 +252,7 @@ window.LectureLensCaptions = (function () {
       title: player?.videoDetails?.title || "",
       duration: Number(player?.videoDetails?.lengthSeconds || 0),
       channel: player?.videoDetails?.author || "",
+      source: "watch-html",
     };
   }
 
@@ -191,22 +267,75 @@ window.LectureLensCaptions = (function () {
     return parts[0] || 0;
   }
 
-  async function readFromTranscriptPanel() {
-    let nodes = document.querySelectorAll("ytd-transcript-segment-renderer");
-    if (nodes.length === 0) return [];
+  function scrapeTranscriptNodes() {
     const segments = [];
-    for (const node of nodes) {
+    // Old YouTube DOM
+    const oldNodes = document.querySelectorAll("ytd-transcript-segment-renderer");
+    for (const node of oldNodes) {
       const tsEl = node.querySelector(".segment-timestamp");
       const txtEl = node.querySelector(".segment-text");
       const text = (txtEl?.textContent || "").replace(/\s+/g, " ").trim();
       if (!text) continue;
-      segments.push({
-        start: parseTimestampLabel(tsEl?.textContent || "0:00"),
-        duration: 4,
-        text,
-      });
+      segments.push({ start: parseTimestampLabel(tsEl?.textContent || "0:00"), duration: 4, text });
+    }
+    if (segments.length) return segments;
+
+    // Newer YouTube transcript-segment-view-model DOM
+    const newNodes = document.querySelectorAll("transcript-segment-view-model");
+    for (const node of newNodes) {
+      const tsEl = node.querySelector(".ytwTranscriptSegmentViewModelTimestamp, [class*='Timestamp']");
+      const txtEl = node.querySelector("span[role='text'], .yt-core-attributed-string");
+      const text = (txtEl?.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      segments.push({ start: parseTimestampLabel(tsEl?.textContent || "0:00"), duration: 4, text });
     }
     return segments;
+  }
+
+  // Layer 3: Try reading (and briefly auto-opening) YouTube's built-in Transcript Panel
+  async function readFromTranscriptPanel() {
+    let segs = scrapeTranscriptNodes();
+    if (segs.length) return segs;
+
+    // Try expanding description "...more" and clicking "Show transcript"
+    const moreBtn = document.querySelector("tp-yt-paper-button#expand, #expand");
+    const showBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      /show transcript/i.test(b.getAttribute("aria-label") || b.textContent || "")
+    );
+    if (!showBtn && moreBtn) {
+      try { moreBtn.click(); } catch {}
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const transcriptBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      /show transcript/i.test(b.getAttribute("aria-label") || b.textContent || "")
+    );
+    if (transcriptBtn) {
+      try { transcriptBtn.click(); } catch {}
+      for (let i = 0; i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 350));
+        segs = scrapeTranscriptNodes();
+        if (segs.length) return segs;
+      }
+    }
+    return [];
+  }
+
+  // Layer 4: Server-side fallback via background worker -> POST /transcript/fetch
+  async function fetchViaServer(videoId) {
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: "LL_API",
+        path: "/transcript/fetch",
+        method: "POST",
+        body: { video_id: videoId },
+      });
+      if (res?.ok && res.data?.ok && Array.isArray(res.data.segments) && res.data.segments.length > 0) {
+        return { segments: res.data.segments, source: res.data.source || "server" };
+      }
+    } catch {
+      // ignore
+    }
+    return { segments: [] };
   }
 
   function parseManualTranscript(rawText) {
@@ -236,41 +365,69 @@ window.LectureLensCaptions = (function () {
       return { ok: false, error: "Not a YouTube lecture watch page.", segments: [], ...meta };
     }
 
-    // Layer 1: Watch page player response -> timedtext
+    // Layer 1: Innertube (most reliable on modern YouTube in browser)
     try {
-      const fromHtml = await fetchViaWatchHtml(videoId);
-      if (fromHtml.segments.length > 0) {
+      const l1 = await fetchViaInnertube(videoId);
+      if (l1.segments?.length > 0) {
         return {
           ok: true,
           video_id: videoId,
-          title: fromHtml.title || meta.title,
-          channel: fromHtml.channel || meta.channel,
-          duration: fromHtml.duration || meta.duration,
-          segments: fromHtml.segments,
-          source: "timedtext",
+          title: l1.title || meta.title,
+          channel: l1.channel || meta.channel,
+          duration: l1.duration || meta.duration,
+          segments: l1.segments,
+          source: l1.source,
         };
       }
-    } catch {
-      // fall through
-    }
+    } catch {}
 
-    // Layer 2: DOM transcript panel (if open)
+    // Layer 2: Inline scripts / watch HTML timedtext
     try {
-      const fromDom = await readFromTranscriptPanel();
-      if (fromDom.length > 0) {
+      const l2 = await fetchViaPlayerResponse(videoId);
+      if (l2.segments?.length > 0) {
+        return {
+          ok: true,
+          video_id: videoId,
+          title: l2.title || meta.title,
+          channel: l2.channel || meta.channel,
+          duration: l2.duration || meta.duration,
+          segments: l2.segments,
+          source: l2.source,
+        };
+      }
+    } catch {}
+
+    // Layer 3: DOM transcript panel (with brief auto-open)
+    try {
+      const l3 = await readFromTranscriptPanel();
+      if (l3.length > 0) {
         return {
           ok: true,
           video_id: videoId,
           title: meta.title,
           channel: meta.channel,
           duration: meta.duration,
-          segments: fromDom,
+          segments: l3,
           source: "dom-panel",
         };
       }
-    } catch {
-      // fall through
-    }
+    } catch {}
+
+    // Layer 4: Server-side fallback (youtube-transcript-api / Innertube)
+    try {
+      const l4 = await fetchViaServer(videoId);
+      if (l4.segments?.length > 0) {
+        return {
+          ok: true,
+          video_id: videoId,
+          title: meta.title,
+          channel: meta.channel,
+          duration: meta.duration,
+          segments: l4.segments,
+          source: l4.source,
+        };
+      }
+    } catch {}
 
     return {
       ok: false,
@@ -279,7 +436,7 @@ window.LectureLensCaptions = (function () {
       channel: meta.channel,
       duration: meta.duration,
       segments: [],
-      error: "No captions found automatically. Open YouTube's transcript panel and retry, or paste transcript lines below.",
+      error: "Captions aren't available automatically for this video (it may have captions disabled). Try another lecture or paste transcript lines below.",
     };
   }
 

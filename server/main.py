@@ -114,6 +114,17 @@ class BoardIn(BaseModel):
     video_id: str = ""
     second: int = 0
     context: str = ""
+    language: str = "English"
+
+
+class TranscriptFetchIn(BaseModel):
+    video_id: str = Field(..., min_length=4, max_length=64)
+    title: str = ""
+
+
+class LectureQuizIn(BaseModel):
+    video_id: str
+    count: int = Field(4, ge=2, le=6)
 
 
 class BasicsIn(BaseModel):
@@ -621,8 +632,144 @@ def board_reader(payload: BoardIn):
         lecture = db.get_lecture(payload.video_id)
         if lecture:
             ctx = f"{lecture['title']} at {ai.format_timestamp(payload.second)}"
-    data, source = ai.read_board_image(payload.image, context=ctx)
+    data, source = ai.read_board_image(payload.image, context=ctx, language=payload.language)
     return {**data, "second": payload.second, "source": source}
+
+
+@app.post("/transcript/fetch")
+def fetch_youtube_transcript(payload: TranscriptFetchIn):
+    """Server-side fallback to fetch YouTube captions when browser extraction fails."""
+    vid = payload.video_id.strip()
+    segments: list[dict[str, Any]] = []
+    errors: list[str] = []
+
+    # Layer A: youtube-transcript-api (supports both 1.x and 0.6.x APIs)
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi  # type: ignore
+
+        raw_items = None
+        if hasattr(YouTubeTranscriptApi, "list_transcripts"):
+            try:
+                raw_items = YouTubeTranscriptApi.get_transcript(vid, languages=["en", "en-US", "en-GB", "hi"])
+            except Exception:
+                tlist = YouTubeTranscriptApi.list_transcripts(vid)
+                first = next(iter(tlist))
+                raw_items = first.fetch()
+        else:
+            api_obj = YouTubeTranscriptApi()
+            try:
+                fetched = api_obj.fetch(vid, languages=["en", "en-US", "en-GB", "hi"])
+            except Exception:
+                tlist = api_obj.list(vid)
+                first = next(iter(tlist))
+                fetched = first.fetch()
+            raw_items = list(fetched)
+
+        for item in raw_items or []:
+            if isinstance(item, dict):
+                txt = str(item.get("text", "")).replace("\n", " ").strip()
+                st = float(item.get("start", 0))
+                dur = float(item.get("duration", 0))
+            else:
+                txt = str(getattr(item, "text", "")).replace("\n", " ").strip()
+                st = float(getattr(item, "start", 0))
+                dur = float(getattr(item, "duration", 0))
+            if txt:
+                segments.append({"start": round(max(0.0, st), 2), "duration": round(max(0.0, dur), 2), "text": txt})
+        if segments:
+            return {"ok": True, "video_id": vid, "segments": segments, "source": "youtube-transcript-api"}
+    except Exception as exc:
+        errors.append(f"transcript-api: {exc}")
+
+    # Layer B: Direct YouTube Innertube Android player API
+    try:
+        import httpx
+        import xml.etree.ElementTree as ET
+
+        with httpx.Client(timeout=12.0) as client:
+            r = client.post(
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                headers={"Content-Type": "application/json", "User-Agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"},
+                json={
+                    "context": {"client": {"clientName": "ANDROID", "clientVersion": "20.10.38", "hl": "en"}},
+                    "videoId": vid,
+                },
+            )
+            if r.status_code == 200:
+                pj = r.json()
+                tracks = pj.get("captions", {}).get("playerCaptionsTracklistRenderer", {}).get("captionTracks", [])
+                chosen = None
+                for t in tracks:
+                    if str(t.get("languageCode", "")).startswith("en"):
+                        chosen = t
+                        break
+                if not chosen and tracks:
+                    chosen = tracks[0]
+                if chosen and chosen.get("baseUrl"):
+                    xml_resp = client.get(chosen["baseUrl"])
+                    if xml_resp.status_code == 200 and "<text" in xml_resp.text:
+                        root = ET.fromstring(xml_resp.text)
+                        for node in root.findall(".//text"):
+                            txt = "".join(node.itertext()).replace("\n", " ").strip()
+                            if txt:
+                                segments.append({
+                                    "start": round(max(0.0, float(node.attrib.get("start", "0"))), 2),
+                                    "duration": round(max(0.0, float(node.attrib.get("dur", "0"))), 2),
+                                    "text": txt,
+                                })
+                    if segments:
+                        return {"ok": True, "video_id": vid, "segments": segments, "source": "innertube-android"}
+    except Exception as exc:
+        errors.append(f"innertube: {exc}")
+
+    return {
+        "ok": False,
+        "video_id": vid,
+        "segments": [],
+        "error": "No captions could be fetched from YouTube automatically. This video may have captions disabled by the uploader.",
+        "debug": errors[:2],
+    }
+
+
+@app.post("/quiz/lecture")
+def quiz_for_entire_lecture(payload: LectureQuizIn):
+    """Build a short end-of-video MCQ quiz spanning the lecture's key topics."""
+    lecture = db.get_lecture(payload.video_id)
+    if not lecture:
+        raise HTTPException(status_code=404, detail="Lecture not found")
+    topics = db.get_topics(payload.video_id)
+    if not topics:
+        raise HTTPException(status_code=404, detail="No topics found for this lecture")
+
+    # Prioritize exam-matched & high-priority topics
+    ranked = sorted(
+        topics,
+        key=lambda t: (0 if t.get("exam_question") else 1, 0 if t.get("priority") == "high" else 1, t["start"]),
+    )
+    chosen = ranked[: min(len(ranked), payload.count)]
+    combined_questions: list[dict[str, Any]] = []
+    source = "cache"
+
+    for tp in chosen:
+        if len(combined_questions) >= payload.count:
+            break
+        existing = db.get_quizzes(tp["id"])
+        if existing:
+            q = existing[0]
+            combined_questions.append({**q, "topic_title": tp["title"]})
+        else:
+            data, src = ai.generate_quiz(tp, lecture["transcript"])
+            source = src
+            saved = db.save_quizzes(tp["id"], data.get("questions", []), replace=True)
+            if saved:
+                combined_questions.append({**saved[0], "topic_title": tp["title"]})
+
+    return {
+        "video_id": payload.video_id,
+        "title": lecture["title"],
+        "questions": combined_questions[: payload.count],
+        "source": source,
+    }
 
 
 @app.get("/sheet/{video_id}")

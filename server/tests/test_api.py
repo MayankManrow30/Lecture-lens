@@ -224,6 +224,22 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertEqual(stats["wrong_count"], 1)
         self.assertEqual(stats["got_count"], 1)
 
+    def test_09_final_lecture_quiz_and_install_routes(self):
+        lq = client.post("/quiz/lecture", json={"video_id": "test-newton-01", "count": 3})
+        self.assertEqual(lq.status_code, 200)
+        qs = lq.json()["questions"]
+        self.assertGreaterEqual(len(qs), 1)
+        self.assertIn("start", qs[0])
+        self.assertIn("topic_title", qs[0])
+
+        inst = client.get("/install")
+        self.assertEqual(inst.status_code, 200)
+        self.assertIn("/download/extension", inst.text)
+
+        zp = client.get("/download/extension")
+        self.assertEqual(zp.status_code, 200)
+        self.assertIn("application/zip", zp.headers.get("content-type", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

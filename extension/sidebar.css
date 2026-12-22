@@ -715,3 +715,129 @@
 .ll-hidden {
   display: none !important;
 }
+
+/* ---------------- Golden Marks on YouTube's Native Progress Bar ---------------- */
+.ll-yt-gold-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 42;
+}
+
+.ll-yt-gold-mark {
+  position: absolute;
+  top: -3px;
+  height: calc(100% + 6px);
+  min-width: 7px;
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  border: 1px solid #fffbeb;
+  border-radius: 3px;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 43;
+}
+
+.ll-yt-gold-mark::after {
+  content: "★";
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: #fbbf24;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+.ll-yt-gold-mark:hover {
+  transform: scaleY(1.25);
+}
+
+/* Gold dot on colour bar under video for important parts */
+.ll-seg-gold-dot {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: #f59e0b;
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+/* ---------------- On-Screen Modals (Exam Date Prompt & End-of-Video Quiz) ---------------- */
+.ll-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(2px);
+  z-index: 2147483640;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.ll-modal {
+  width: min(440px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--ll-surface);
+  color: var(--ll-text);
+  border: 2px solid var(--ll-accent);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ll-modal h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ll-accent-text);
+}
+
+.ll-modal p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ll-muted);
+}
+
+.ll-quick-dates {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+/* ---------------- Floating Stuck Detector Banner over YouTube ---------------- */
+.ll-stuck-banner {
+  position: fixed;
+  left: 20px;
+  bottom: 72px;
+  z-index: 2147483620;
+  width: min(360px, calc(100vw - 40px));
+  background: var(--ll-surface);
+  color: var(--ll-text);
+  border: 2px solid #f59e0b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  font-family: system-ui, -apple-system, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ll-gold-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #fef3c7;
+  color: #92400e;
+}

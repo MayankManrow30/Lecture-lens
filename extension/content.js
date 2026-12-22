@@ -1,13 +1,14 @@
 /**
- * LectureLens 2.0 — YouTube Content Script
+ * LectureLens 2.1 — YouTube Content Script
  *
- * Implements the complete spec screen design:
- *   - Under-video Colour Bar (teal=key, orange=definition, pink=example) + Got it / Lost / Park a doubt
- *   - Resizable ~360px right sidebar with tabs: Now | Map | Ask | Revise
- *   - Bottom strip: Explain simpler | Teach it back | Capture board
- *   - SPA-safe video switching without page reload
- *   - Stuck Detector (2 rewinds of same part -> once per part, dismissible)
- *   - Auto-skip (skips low-priority parts when enabled, toggleable)
+ * Includes ALL 16 features from the LectureLens 2.0 Build Specification:
+ *   Phase 1: Topic Map & Colour Bar (+ Golden marks on YouTube's native scrub bar),
+ *            Lecture Tutor (EN/Hinglish), Exam Plan & Auto-skip (+ first-open Exam Date popup),
+ *            Checkpoint Quizzes (+ End-of-Video MCQ Quiz), Stuck Detector (visible banner + pill)
+ *   Phase 2: Exam Match, Mistake Replay, Got it / Lost buttons, Exam Night Sheet,
+ *            Search My Lectures, Teach It Back
+ *   Phase 3: Board Reader (easy words, EN/Hinglish), Missing Basics, My Words,
+ *            Why This Formula (slider graph), Doubt Parking
  */
 
 (() => {
@@ -25,17 +26,20 @@
     activeTab: "now",
     sidebarOpen: true,
     sidebarWidth: 360,
-    theme: "auto", // auto | light | dark
+    theme: "auto",
     loading: false,
     error: "",
     currentTopicId: null,
     lastTopicId: null,
-    quizByTopic: {}, // topicId -> { questions, answers, replayQ }
+    quizByTopic: {},
+    finalQuiz: null, // { open, loading, error, questions, answers }
     chat: [],
+    stuckDetectorEnabled: true,
     stuckBucketShown: new Set(),
-    rewindBuckets: {}, // bucketKey -> count
+    rewindBuckets: {},
     lastTime: 0,
     stuckCard: null,
+    stuckBanner: null,
     parkedAlert: null,
     basicsCard: null,
     teachbackResult: null,
@@ -48,8 +52,9 @@
     showDoubtInput: false,
     showTeachbackInput: false,
     showExamEditor: false,
+    showExamPromptModal: false,
+    examPromptSkippedForVideo: new Set(),
     autoSkipNoticeShown: new Set(),
-    pendingToast: null,
     sourceBadge: "",
   };
 
@@ -58,6 +63,8 @@
   let reopenEl = null;
   let toastEl = null;
   let toastTimer = null;
+  let modalBackdropEl = null;
+  let stuckBannerEl = null;
 
   // -----------------------------------------------------------------------
   // Utilities
@@ -69,6 +76,12 @@
     const rem = s % 60;
     if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
     return `${m}:${String(rem).padStart(2, "0")}`;
+  }
+
+  function addDaysIso(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
   }
 
   function el(tag, attrs = {}, children = []) {
@@ -121,7 +134,7 @@
     }
     toastEl = el("div", { class: "ll-toast" }, kids);
     document.body.appendChild(toastEl);
-    toastTimer = setTimeout(() => toastEl?.remove(), 3500);
+    toastTimer = setTimeout(() => toastEl?.remove(), 4000);
   }
 
   async function sendBg(msg) {
@@ -154,14 +167,20 @@
     return Math.max(state.topics.length ? 1 : 0, Math.round(secs / 60));
   }
 
+  function getImportantTopics() {
+    const important = state.topics.filter((t) => t.priority === "high" || t.exam_question || t.type === "key");
+    return important.length ? important : state.topics.slice(0, 3);
+  }
+
   // -----------------------------------------------------------------------
   // Preferences & Init
   // -----------------------------------------------------------------------
   async function loadPrefs() {
-    const stored = await chrome.storage.local.get(["llWidth", "llTheme", "llOpen"]);
+    const stored = await chrome.storage.local.get(["llWidth", "llTheme", "llOpen", "llStuckOn"]);
     if (stored.llWidth) state.sidebarWidth = Math.min(560, Math.max(290, Number(stored.llWidth)));
     if (stored.llTheme) state.theme = stored.llTheme;
     if (typeof stored.llOpen === "boolean") state.sidebarOpen = stored.llOpen;
+    if (typeof stored.llStuckOn === "boolean") state.stuckDetectorEnabled = stored.llStuckOn;
 
     const cfg = await sendBg({ type: "LL_GET_CONFIG" });
     if (cfg?.ok) state.deviceId = cfg.deviceId;
@@ -172,11 +191,332 @@
       llWidth: state.sidebarWidth,
       llTheme: state.theme,
       llOpen: state.sidebarOpen,
+      llStuckOn: state.stuckDetectorEnabled,
     });
   }
 
   // -----------------------------------------------------------------------
-  // Player Events (Current Topic, Stuck Detector, Auto-skip, Topic-End Doubts)
+  // Golden Marks directly on YouTube's Native Progress Bar
+  // -----------------------------------------------------------------------
+  function renderYouTubeGoldMarks() {
+    const progressBar = document.querySelector(".ytp-progress-bar");
+    if (!progressBar) return;
+
+    let layer = progressBar.querySelector(".ll-yt-gold-layer");
+    if (!layer) {
+      layer = el("div", { class: "ll-yt-gold-layer" });
+      progressBar.appendChild(layer);
+    }
+    layer.textContent = "";
+
+    const video = getVideo();
+    const totalDur = Math.max(
+      video && Number.isFinite(video.duration) ? video.duration : 0,
+      state.duration || 0,
+      state.topics.length ? state.topics[state.topics.length - 1].end : 0,
+      1
+    );
+
+    const important = getImportantTopics();
+    for (const t of important) {
+      const leftPct = Math.min(99, Math.max(0, (t.start / totalDur) * 100));
+      const widthPct = Math.max(1.2, Math.min(100 - leftPct, ((t.end - t.start) / totalDur) * 100));
+      const label = t.exam_question
+        ? `★ EXAM MATCH (${fmtTime(t.start)}): ${t.title} — ${t.exam_question}`
+        : `★ Important (${fmtTime(t.start)}–${fmtTime(t.end)}): ${t.title}`;
+      const mark = el("div", {
+        class: "ll-yt-gold-mark",
+        style: { left: `${leftPct}%`, width: `${widthPct}%` },
+        title: label,
+        onclick: (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          seekTo(t.start);
+          showToast(`Jumped to important part: ${t.title}`);
+        },
+      });
+      layer.appendChild(mark);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Floating Stuck Detector Banner over the Video
+  // -----------------------------------------------------------------------
+  function renderStuckBanner() {
+    if (!state.stuckBanner) {
+      stuckBannerEl?.remove();
+      stuckBannerEl = null;
+      return;
+    }
+    if (!stuckBannerEl) {
+      stuckBannerEl = el("div", { class: `ll-stuck-banner ${getThemeClass()}` });
+      document.body.appendChild(stuckBannerEl);
+    }
+    stuckBannerEl.className = `ll-stuck-banner ${getThemeClass()}`;
+    stuckBannerEl.textContent = "";
+    const b = state.stuckBanner;
+    stuckBannerEl.appendChild(
+      el("div", { class: "ll-row-between" }, [
+        el("strong", { text: `Stuck Detector · ${fmtTime(b.second)}` }),
+        el("button", {
+          class: "ll-icon-btn",
+          type: "button",
+          text: "×",
+          onclick: () => {
+            state.stuckBanner = null;
+            renderStuckBanner();
+          },
+        }),
+      ])
+    );
+    stuckBannerEl.appendChild(
+      el("span", {
+        class: "ll-muted",
+        text: "You rewatched this part twice. Want an easy explanation or a 1-min basics check?",
+      })
+    );
+    stuckBannerEl.appendChild(
+      el("div", { class: "ll-row" }, [
+        el("button", {
+          class: "ll-btn ll-btn-primary ll-btn-sm",
+          type: "button",
+          text: "Explain simpler",
+          onclick: () => {
+            const sec = b.second;
+            state.stuckBanner = null;
+            renderStuckBanner();
+            triggerExplainSimpler(sec);
+          },
+        }),
+        el("button", {
+          class: "ll-btn ll-btn-sm",
+          type: "button",
+          text: "Missing Basics",
+          onclick: () => {
+            state.stuckBanner = null;
+            renderStuckBanner();
+            triggerMissingBasics();
+          },
+        }),
+      ])
+    );
+  }
+
+  // -----------------------------------------------------------------------
+  // Modals: First-Open Exam Date Prompt + End-of-Video MCQ Quiz
+  // -----------------------------------------------------------------------
+  function closeModal() {
+    modalBackdropEl?.remove();
+    modalBackdropEl = null;
+  }
+
+  function renderModals() {
+    closeModal();
+    if (state.finalQuiz?.open) {
+      renderFinalQuizModal();
+      return;
+    }
+    if (state.showExamPromptModal) {
+      renderExamPromptModal();
+    }
+  }
+
+  function renderExamPromptModal() {
+    const dateInp = el("input", { class: "ll-input", type: "date", value: state.profile.date || addDaysIso(3) });
+    const levelSel = el("select", { class: "ll-select" }, [
+      ...["Beginner", "Intermediate", "Revision / Night Before"].map((lv) =>
+        el("option", { value: lv, text: lv, selected: state.profile.level === lv })
+      ),
+    ]);
+    const langSel = el("select", { class: "ll-select" }, [
+      el("option", { value: "English", text: "Simple English", selected: state.profile.language !== "Hinglish" }),
+      el("option", { value: "Hinglish", text: "Hinglish", selected: state.profile.language === "Hinglish" }),
+    ]);
+
+    const quickRow = el("div", { class: "ll-quick-dates" }, [
+      ...[{ label: "Tomorrow (1d)", d: 1 }, { label: "In 3 days", d: 3 }, { label: "In 1 week", d: 7 }, { label: "In 2 weeks", d: 14 }].map(
+        (q) =>
+          el("button", {
+            class: "ll-btn ll-btn-sm",
+            type: "button",
+            text: q.label,
+            onclick: () => { dateInp.value = addDaysIso(q.d); },
+          })
+      ),
+    ]);
+
+    const modal = el("div", { class: `ll-modal ${getThemeClass()}` }, [
+      el("h2", { text: "When is your exam?" }),
+      el("p", { text: "Tell LectureLens your exam date so it prioritizes important topics, marks golden moments on the playline, and builds your Exam Night Sheet accordingly." }),
+      quickRow,
+      dateInp,
+      el("div", { class: "ll-row" }, [levelSel, langSel]),
+      el("div", { class: "ll-row-between", style: { marginTop: "6px" } }, [
+        el("button", {
+          class: "ll-btn",
+          type: "button",
+          text: "Skip for now",
+          onclick: () => {
+            state.examPromptSkippedForVideo.add(state.videoId);
+            state.showExamPromptModal = false;
+            renderModals();
+          },
+        }),
+        el("button", {
+          class: "ll-btn ll-btn-primary",
+          type: "button",
+          text: "Save & Build My Plan",
+          onclick: async () => {
+            try {
+              const res = await api("/plan", "POST", {
+                device_id: state.deviceId,
+                video_id: state.videoId || null,
+                date: dateInp.value,
+                level: levelSel.value,
+                syllabus: state.profile.syllabus || "",
+                papers: state.profile.papers || "",
+                auto_skip: Boolean(state.profile.auto_skip),
+                language: langSel.value,
+              });
+              state.profile = res.profile;
+              state.recommendedMinutes = res.recommended_minutes || 0;
+              if (res.topics?.length) state.topics = res.topics;
+              state.showExamPromptModal = false;
+              showToast(`Exam plan ready! Exam in ${res.profile.days_left ?? "?"} day(s)`);
+              renderAll();
+              renderModals();
+            } catch (err) {
+              showToast(`Could not save plan: ${err.message}`);
+            }
+          },
+        }),
+      ]),
+    ]);
+
+    modalBackdropEl = el("div", { class: "ll-modal-backdrop" }, modal);
+    document.body.appendChild(modalBackdropEl);
+  }
+
+  async function openFinalQuiz() {
+    if (!state.videoId || !state.topics.length) {
+      showToast("Load the lecture topics first to start the final quiz.");
+      return;
+    }
+    state.finalQuiz = { open: true, loading: true, error: "", questions: [], answers: {} };
+    renderModals();
+    try {
+      const res = await api("/quiz/lecture", "POST", { video_id: state.videoId, count: 4 });
+      state.finalQuiz = { open: true, loading: false, error: "", questions: res.questions || [], answers: {} };
+    } catch (err) {
+      state.finalQuiz = { open: true, loading: false, error: err.message, questions: [], answers: {} };
+    }
+    renderModals();
+  }
+
+  function renderFinalQuizModal() {
+    const fq = state.finalQuiz;
+    const modal = el("div", { class: `ll-modal ${getThemeClass()}` });
+    modal.appendChild(
+      el("div", { class: "ll-row-between" }, [
+        el("h2", { text: "End-of-Lecture Quick Quiz" }),
+        el("button", {
+          class: "ll-icon-btn",
+          type: "button",
+          text: "×",
+          onclick: () => {
+            state.finalQuiz = null;
+            renderModals();
+          },
+        }),
+      ])
+    );
+
+    if (fq.loading) {
+      modal.appendChild(el("div", {}, [el("span", { class: "ll-spinner" }), "Preparing short MCQ quiz on this lecture's key topics…"]));
+    } else if (fq.error) {
+      modal.appendChild(el("div", { class: "ll-alert ll-alert-error", text: fq.error }));
+    } else if (!fq.questions.length) {
+      modal.appendChild(el("p", { text: "No quiz questions could be generated yet." }));
+    } else {
+      const answeredCount = Object.keys(fq.answers).length;
+      const correctCount = fq.questions.reduce((acc, q, i) => acc + (fq.answers[i] === q.answer ? 1 : 0), 0);
+      modal.appendChild(
+        el("p", {
+          text:
+            answeredCount === fq.questions.length
+              ? `Done! Score: ${correctCount} / ${fq.questions.length}. Wrong answers are saved to your Exam Night Sheet.`
+              : `Test what you just watched (${answeredCount}/${fq.questions.length} answered).`,
+        })
+      );
+
+      fq.questions.forEach((q, qi) => {
+        const picked = fq.answers[qi];
+        const card = el("div", { class: "ll-card ll-stack" }, [
+          q.topic_title ? el("span", { class: "ll-gold-badge", text: q.topic_title }) : null,
+          el("strong", { text: `${qi + 1}. ${q.question}` }),
+          ...q.options.map((opt, oi) =>
+            el("button", {
+              class: `ll-quiz-opt${picked === oi ? (oi === q.answer ? " correct" : " wrong") : ""}`,
+              type: "button",
+              text: opt,
+              onclick: () => {
+                if (picked !== undefined) return;
+                fq.answers[qi] = oi;
+                if (oi !== q.answer) {
+                  saveMark("wrong", `Final quiz miss: ${q.question.slice(0, 120)}`, q.start);
+                }
+                renderModals();
+              },
+            })
+          ),
+        ]);
+        if (picked !== undefined) {
+          card.appendChild(
+            el("div", { class: "ll-row-between" }, [
+              el("span", { class: "ll-muted", text: picked === q.answer ? "Correct!" : q.explanation || "Review this timestamp." }),
+              el("button", {
+                class: "ll-ts-btn",
+                type: "button",
+                text: `Replay ${fmtTime(q.start)}`,
+                onclick: () => {
+                  state.finalQuiz = null;
+                  renderModals();
+                  seekTo(q.start);
+                },
+              }),
+            ])
+          );
+        }
+        modal.appendChild(card);
+      });
+
+      modal.appendChild(
+        el("div", { class: "ll-row-between" }, [
+          el("button", {
+            class: "ll-btn",
+            type: "button",
+            text: "Open Exam Night Sheet",
+            onclick: () => sendBg({ type: "LL_OPEN_SHEET", videoId: state.videoId }),
+          }),
+          el("button", {
+            class: "ll-btn ll-btn-primary",
+            type: "button",
+            text: "Close Quiz",
+            onclick: () => {
+              state.finalQuiz = null;
+              renderModals();
+            },
+          }),
+        ])
+      );
+    }
+
+    modalBackdropEl = el("div", { class: "ll-modal-backdrop" }, modal);
+    document.body.appendChild(modalBackdropEl);
+  }
+
+  // -----------------------------------------------------------------------
+  // Player Events (Current Topic, Stuck Detector, Auto-skip, Video End Quiz)
   // -----------------------------------------------------------------------
   let wiredVideo = null;
 
@@ -184,6 +524,14 @@
     const video = getVideo();
     if (!video || video === wiredVideo) return;
     wiredVideo = video;
+
+    video.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        state.duration = Math.floor(video.duration);
+        renderYouTubeGoldMarks();
+        renderPlayerBar();
+      }
+    });
 
     video.addEventListener("timeupdate", () => {
       if (!state.videoId || !state.topics.length) return;
@@ -200,12 +548,9 @@
         state.lastTopicId = prevId;
         state.currentTopicId = newTopicId;
 
-        // Check if there are parked doubts when a topic ends
         if (prevId !== null) {
           const doubts = state.marks.filter((m) => m.kind === "doubt");
-          if (doubts.length > 0) {
-            state.parkedAlert = doubts.slice(0, 5);
-          }
+          if (doubts.length > 0) state.parkedAlert = doubts.slice(0, 5);
         }
         renderSidebar();
       }
@@ -230,23 +575,33 @@
       state.lastTime = t;
     });
 
+    // Stuck Detector: triggers after 2 rewinds (>= 3s back) into the same 30s window
     video.addEventListener("seeking", () => {
-      if (!state.videoId || !state.topics.length) return;
+      if (!state.videoId || !state.stuckDetectorEnabled) return;
       const target = Math.floor(video.currentTime || 0);
       const jumpedBack = state.lastTime - target;
-      if (jumpedBack >= 5) {
-        const bucket = Math.floor(target / 25);
+      if (jumpedBack >= 3) {
+        const bucket = Math.floor(target / 30);
         const key = `${state.videoId}:${bucket}`;
         state.rewindBuckets[key] = (state.rewindBuckets[key] || 0) + 1;
         if (state.rewindBuckets[key] >= 2 && !state.stuckBucketShown.has(key)) {
           state.stuckBucketShown.add(key);
-          triggerStuckDetector(target);
+          state.stuckBanner = { second: target };
+          renderStuckBanner();
+          triggerExplainSimpler(target);
         }
       }
     });
+
+    // End-of-Video short MCQ Quiz
+    video.addEventListener("ended", () => {
+      if (!state.videoId || !state.topics.length) return;
+      showToast("Lecture finished! Opening your short MCQ quiz…");
+      openFinalQuiz();
+    });
   }
 
-  async function triggerStuckDetector(second) {
+  async function triggerExplainSimpler(second) {
     const tp = currentTopic();
     state.stuckCard = { loading: true, second, explanation: "", analogy: "", topicTitle: tp?.title || "" };
     state.activeTab = "now";
@@ -272,6 +627,22 @@
     renderSidebar();
   }
 
+  async function triggerMissingBasics() {
+    const tp = currentTopic();
+    if (!tp) return;
+    state.activeTab = "now";
+    state.sidebarOpen = true;
+    state.basicsCard = { loading: true };
+    renderSidebar();
+    try {
+      const res = await api("/basics", "POST", { topic_id: tp.id });
+      state.basicsCard = { loading: false, checks: res.checks || [], picks: {} };
+    } catch (err) {
+      state.basicsCard = { loading: false, error: err.message };
+    }
+    renderSidebar();
+  }
+
   // -----------------------------------------------------------------------
   // Load Video & Transcript
   // -----------------------------------------------------------------------
@@ -288,8 +659,10 @@
       state.topics = [];
       state.marks = [];
       state.quizByTopic = {};
+      state.finalQuiz = null;
       state.chat = [];
       state.stuckCard = null;
+      state.stuckBanner = null;
       state.parkedAlert = null;
       state.basicsCard = null;
       state.teachbackResult = null;
@@ -306,7 +679,6 @@
     }
 
     try {
-      // Load saved exam profile & marks in parallel
       const [planRes, marksRes] = await Promise.all([
         api(`/plan?device_id=${encodeURIComponent(state.deviceId)}`).catch(() => null),
         api(`/marks?device_id=${encodeURIComponent(state.deviceId)}&video_id=${encodeURIComponent(vid)}`).catch(() => null),
@@ -314,10 +686,16 @@
       if (planRes?.profile) state.profile = planRes.profile;
       if (marksRes?.marks) state.marks = marksRes.marks;
 
+      // Prompt user on screen for exam date if not set yet for this device!
+      if (!state.profile.date && !state.examPromptSkippedForVideo.has(vid)) {
+        state.showExamPromptModal = true;
+        renderModals();
+      }
+
       let extracted;
       if (forceTranscript) {
         const meta = window.LectureLensCaptions.getPageMetadata();
-        extracted = { ok: true, video_id: vid, title: meta.title, channel: meta.channel, duration: meta.duration, segments: forceTranscript };
+        extracted = { ok: true, video_id: vid, title: meta.title, channel: meta.channel, duration: meta.duration, segments: forceTranscript, source: "manual" };
       } else {
         extracted = await window.LectureLensCaptions.extract(vid);
       }
@@ -343,7 +721,7 @@
         force_refresh: Boolean(forceTranscript),
       });
       state.topics = saved.topics || [];
-      state.sourceBadge = saved.source || "";
+      state.sourceBadge = `${saved.source || ""}${extracted.source ? " · " + extracted.source : ""}`;
       state.currentTopicId = state.topics[0]?.id || null;
       state.showManualTranscript = false;
       state.error = "";
@@ -431,6 +809,7 @@
         image: dataUrl,
         video_id: state.videoId,
         second: sec,
+        language: state.profile.language || "English",
       });
       state.boardResult = { loading: false, ...res };
     } catch (err) {
@@ -474,21 +853,21 @@
       document.querySelector("#primary-inner") ||
       document.querySelector("ytd-watch-metadata");
     if (!anchor) return;
-    if (!barEl) {
-      barEl = el("div", { id: "ll-player-bar" });
-    }
-    if (barEl.parentElement !== anchor) {
-      anchor.insertBefore(barEl, anchor.firstChild);
-    }
+    if (!barEl) barEl = el("div", { id: "ll-player-bar" });
+    if (barEl.parentElement !== anchor) anchor.insertBefore(barEl, anchor.firstChild);
   }
 
   function teardownUi() {
     sidebarEl?.remove();
     barEl?.remove();
     reopenEl?.remove();
+    stuckBannerEl?.remove();
+    closeModal();
+    document.querySelector(".ll-yt-gold-layer")?.remove();
     sidebarEl = null;
     barEl = null;
     reopenEl = null;
+    stuckBannerEl = null;
   }
 
   function startResize(e) {
@@ -536,19 +915,23 @@
     } else {
       for (const t of state.topics) {
         const widthPct = Math.max(1.5, ((t.end - t.start) / totalDur) * 100);
+        const isGold = t.priority === "high" || Boolean(t.exam_question);
         const cls = `ll-colour-seg ll-seg-${t.type}${t.priority === "low" && !t.exam_question ? " ll-seg-low" : ""}`;
         track.appendChild(
-          el("div", {
-            class: cls,
-            style: { width: `${widthPct}%` },
-            title: `${fmtTime(t.start)}–${fmtTime(t.end)} · ${t.title} (${t.type})${t.exam_question ? " ★ Exam Match" : ""}`,
-            onclick: () => seekTo(t.start),
-          })
+          el(
+            "div",
+            {
+              class: cls,
+              style: { width: `${widthPct}%` },
+              title: `${isGold ? "★ IMPORTANT · " : ""}${fmtTime(t.start)}–${fmtTime(t.end)} · ${t.title} (${t.type})${t.exam_question ? " · Exam Match" : ""}`,
+              onclick: () => seekTo(t.start),
+            },
+            isGold ? el("span", { class: "ll-seg-gold-dot", text: "★" }) : null
+          )
         );
       }
     }
 
-    // Pins for Got it / Lost / Wrong / Doubt marks
     for (const m of state.marks) {
       const pct = Math.min(99.5, Math.max(0.5, (m.second / totalDur) * 100));
       track.appendChild(
@@ -568,9 +951,7 @@
       el("span", {}, [el("span", { class: "ll-dot", style: { background: "#0d9488" } }), "Key"]),
       el("span", {}, [el("span", { class: "ll-dot", style: { background: "#f59e0b" } }), "Definition"]),
       el("span", {}, [el("span", { class: "ll-dot", style: { background: "#ec4899" } }), "Example"]),
-      state.sourceBadge === "offline-fallback"
-        ? el("span", { class: "ll-badge ll-badge-neutral", text: "Offline mode" })
-        : null,
+      el("span", { style: { color: "#d97706", fontWeight: "700" }, text: "★ Important (on playline)" }),
     ]);
 
     const actions = el("div", { class: "ll-quick-actions" }, [
@@ -607,9 +988,7 @@
           await saveMark("doubt", text);
         },
       });
-      barEl.appendChild(
-        el("div", { class: "ll-row", style: { marginTop: "8px" } }, [inp, saveBtn])
-      );
+      barEl.appendChild(el("div", { class: "ll-row", style: { marginTop: "8px" } }, [inp, saveBtn]));
     }
   }
 
@@ -622,7 +1001,7 @@
     if (state.loading) {
       return el("div", { class: "ll-card" }, [
         el("span", { class: "ll-spinner" }),
-        el("span", { text: "Reading captions and building your topic map…" }),
+        el("span", { text: "Reading captions (4-layer) and building your topic map…" }),
       ]);
     }
 
@@ -680,7 +1059,7 @@
       );
     }
 
-    // Parked doubts alert when a topic ends
+    // Parked doubts alert at topic break
     if (state.parkedAlert && state.parkedAlert.length > 0) {
       wrap.appendChild(
         el("div", { class: "ll-alert ll-alert-doubt ll-stack" }, [
@@ -706,12 +1085,12 @@
       );
     }
 
-    // Stuck Detector pop-up
+    // Stuck Helper card
     if (state.stuckCard) {
       const sc = state.stuckCard;
       const box = el("div", { class: "ll-alert ll-alert-stuck ll-stack" }, [
         el("div", { class: "ll-row-between" }, [
-          el("strong", { text: `Stuck helper @ ${fmtTime(sc.second)}` }),
+          el("strong", { text: `Easy Explanation @ ${fmtTime(sc.second)}` }),
           el("button", {
             class: "ll-icon-btn",
             type: "button",
@@ -730,27 +1109,14 @@
       } else {
         box.appendChild(el("p", { text: sc.explanation }));
         if (sc.analogy) box.appendChild(el("p", { class: "ll-muted", text: `Analogy: ${sc.analogy}` }));
-        const tp = currentTopic();
-        if (tp) {
-          box.appendChild(
-            el("button", {
-              class: "ll-btn ll-btn-sm",
-              type: "button",
-              text: "Check Missing Basics (1 min)",
-              onclick: async () => {
-                state.basicsCard = { loading: true };
-                renderSidebar();
-                try {
-                  const res = await api("/basics", "POST", { topic_id: tp.id });
-                  state.basicsCard = { loading: false, checks: res.checks || [], picks: {} };
-                } catch (err) {
-                  state.basicsCard = { loading: false, error: err.message };
-                }
-                renderSidebar();
-              },
-            })
-          );
-        }
+        box.appendChild(
+          el("button", {
+            class: "ll-btn ll-btn-sm",
+            type: "button",
+            text: "Check Missing Basics (1 min)",
+            onclick: triggerMissingBasics,
+          })
+        );
       }
       wrap.appendChild(box);
     }
@@ -771,25 +1137,26 @@
       } else {
         (bc.checks || []).forEach((chk, idx) => {
           const picked = bc.picks[idx];
-          const item = el("div", { class: "ll-stack" }, [
-            el("div", { class: "ll-muted", text: chk.concept }),
-            el("strong", { text: chk.question }),
-            ...chk.options.map((opt, oi) =>
-              el("button", {
-                class: `ll-quiz-opt${picked === oi ? (oi === chk.answer ? " correct" : " wrong") : ""}`,
-                type: "button",
-                text: opt,
-                onclick: () => {
-                  bc.picks[idx] = oi;
-                  renderSidebar();
-                },
-              })
-            ),
-            picked !== undefined && picked !== chk.answer
-              ? el("div", { class: "ll-exam-tag", text: `Refresher: ${chk.refresher}` })
-              : null,
-          ]);
-          card.appendChild(item);
+          card.appendChild(
+            el("div", { class: "ll-stack" }, [
+              el("div", { class: "ll-muted", text: chk.concept }),
+              el("strong", { text: chk.question }),
+              ...chk.options.map((opt, oi) =>
+                el("button", {
+                  class: `ll-quiz-opt${picked === oi ? (oi === chk.answer ? " correct" : " wrong") : ""}`,
+                  type: "button",
+                  text: opt,
+                  onclick: () => {
+                    bc.picks[idx] = oi;
+                    renderSidebar();
+                  },
+                })
+              ),
+              picked !== undefined && picked !== chk.answer
+                ? el("div", { class: "ll-exam-tag", text: `Refresher: ${chk.refresher}` })
+                : null,
+            ])
+          );
         });
       }
       wrap.appendChild(card);
@@ -800,19 +1167,17 @@
       const br = state.boardResult;
       const card = el("div", { class: "ll-card ll-stack" }, [
         el("div", { class: "ll-row-between" }, [
-          el("h3", { text: br.loading ? "Reading board…" : br.title || "Board Reader" }),
+          el("h3", { text: br.loading ? "Reading screen…" : br.title || "Board Reader" }),
           el("button", { class: "ll-icon-btn", type: "button", text: "×", onclick: () => { state.boardResult = null; renderSidebar(); } }),
         ]),
       ]);
       if (br.loading) {
-        card.appendChild(el("div", {}, [el("span", { class: "ll-spinner" }), "Analyzing current video frame…"]));
+        card.appendChild(el("div", {}, [el("span", { class: "ll-spinner" }), "Explaining captured frame in easy words…"]));
+      } else if (!br.readable) {
+        card.appendChild(el("div", { class: "ll-alert ll-alert-error", text: br.explanation || "Frame unreadable." }));
       } else {
-        if (!br.readable) {
-          card.appendChild(el("div", { class: "ll-alert ll-alert-error", text: br.explanation || "Frame unreadable." }));
-        } else {
-          if (br.extracted_text) card.appendChild(el("code", { style: { fontSize: "11.5px" }, text: br.extracted_text }));
-          card.appendChild(el("p", { text: br.explanation }));
-        }
+        if (br.extracted_text) card.appendChild(el("code", { style: { fontSize: "11.5px" }, text: br.extracted_text }));
+        card.appendChild(el("p", { text: br.explanation }));
       }
       wrap.appendChild(card);
     }
@@ -861,9 +1226,13 @@
     // Current topic card
     const tp = currentTopic();
     if (tp) {
+      const isGold = tp.priority === "high" || Boolean(tp.exam_question);
       const card = el("div", { class: "ll-card ll-stack" }, [
         el("div", { class: "ll-row-between" }, [
-          el("span", { class: `ll-badge ll-badge-${tp.type}`, text: tp.type }),
+          el("div", { class: "ll-row" }, [
+            el("span", { class: `ll-badge ll-badge-${tp.type}`, text: tp.type }),
+            isGold ? el("span", { class: "ll-gold-badge", text: "★ Important" }) : null,
+          ]),
           el("button", { class: "ll-ts-btn", type: "button", text: `${fmtTime(tp.start)}–${fmtTime(tp.end)}`, onclick: () => seekTo(tp.start) }),
         ]),
         el("h3", { text: tp.title }),
@@ -881,16 +1250,17 @@
           card.appendChild(
             el("div", { class: "ll-row-between" }, [
               el("code", { text: f }),
-              el("button", {
-                class: "ll-btn ll-btn-sm",
-                type: "button",
-                text: "Why?",
-                onclick: () => openFormulaDerivation(f),
-              }),
+              el("button", { class: "ll-btn ll-btn-sm", type: "button", text: "Why?", onclick: () => openFormulaDerivation(f) }),
             ])
           );
         }
       }
+      card.appendChild(
+        el("div", { class: "ll-row", style: { marginTop: "4px" } }, [
+          el("button", { class: "ll-btn ll-btn-sm", type: "button", text: "Missing Basics", onclick: triggerMissingBasics }),
+          el("button", { class: "ll-btn ll-btn-sm", type: "button", text: "Final MCQ Quiz", onclick: openFinalQuiz }),
+        ])
+      );
       wrap.appendChild(card);
 
       // Checkpoint Quiz Card + Mistake Replay
@@ -924,9 +1294,7 @@
                 onclick: () => {
                   if (picked !== undefined) return;
                   qState.answers[qi] = oi;
-                  if (oi !== q.answer) {
-                    saveMark("wrong", `Quiz miss: ${q.question.slice(0, 120)}`, q.start);
-                  }
+                  if (oi !== q.answer) saveMark("wrong", `Quiz miss: ${q.question.slice(0, 120)}`, q.start);
                   renderSidebar();
                 },
               })
@@ -943,18 +1311,8 @@
             if (!isRight) {
               qBox.appendChild(
                 el("div", { class: "ll-row" }, [
-                  el("button", {
-                    class: "ll-btn ll-btn-sm",
-                    type: "button",
-                    text: "Replay exact part",
-                    onclick: () => seekTo(q.start),
-                  }),
-                  el("button", {
-                    class: "ll-btn ll-btn-primary ll-btn-sm",
-                    type: "button",
-                    text: "Ask similar question",
-                    onclick: () => ensureQuiz(tp.id, q.question),
-                  }),
+                  el("button", { class: "ll-btn ll-btn-sm", type: "button", text: "Replay exact part", onclick: () => seekTo(q.start) }),
+                  el("button", { class: "ll-btn ll-btn-primary ll-btn-sm", type: "button", text: "Ask similar question", onclick: () => ensureQuiz(tp.id, q.question) }),
                 ])
               );
             }
@@ -986,7 +1344,7 @@
           );
         }
       } else {
-        quizCard.appendChild(el("p", { class: "ll-muted", text: "Test yourself with 2–3 quick questions tied to exact seconds." }));
+        quizCard.appendChild(el("p", { class: "ll-muted", text: "Test yourself after each topic. A short MCQ quiz also pops up automatically when the video ends." }));
       }
       wrap.appendChild(quizCard);
     }
@@ -997,7 +1355,6 @@
   function renderMapTab() {
     const wrap = el("div", { class: "ll-stack" });
 
-    // Inline Exam Plan & Exam Match button / editor
     wrap.appendChild(
       el("div", { class: "ll-row-between" }, [
         el("strong", { text: `Topics (${state.topics.length})` }),
@@ -1072,20 +1429,19 @@
 
     for (const t of state.topics) {
       const active = t.id === state.currentTopicId;
+      const isGold = t.priority === "high" || Boolean(t.exam_question);
       wrap.appendChild(
-        el("div", {
-          class: `ll-topic-item${active ? " active" : ""}`,
-          onclick: () => seekTo(t.start),
-        }, [
+        el("div", { class: `ll-topic-item${active ? " active" : ""}`, onclick: () => seekTo(t.start) }, [
           el("div", { class: "ll-row-between" }, [
-            el("span", { class: `ll-badge ll-badge-${t.type}`, text: t.type }),
+            el("div", { class: "ll-row" }, [
+              el("span", { class: `ll-badge ll-badge-${t.type}`, text: t.type }),
+              isGold ? el("span", { class: "ll-gold-badge", text: "★" }) : null,
+            ]),
             el("span", { class: "ll-ts-btn", text: fmtTime(t.start) }),
           ]),
           el("div", { style: { fontWeight: "700", marginTop: "4px" }, text: t.title }),
           t.summary ? el("div", { class: "ll-muted", style: { marginTop: "2px" }, text: t.summary }) : null,
-          t.exam_question
-            ? el("div", { class: "ll-exam-tag", text: `Past Question: ${t.exam_question}` })
-            : null,
+          t.exam_question ? el("div", { class: "ll-exam-tag", text: `Past Question: ${t.exam_question}` }) : null,
         ])
       );
     }
@@ -1146,7 +1502,6 @@
     const mapX = (x) => ((x - xmin) / (xmax - xmin)) * (w - 24) + 12;
     const mapY = (y) => h - 14 - ((y - ymin) / (ymax - ymin)) * (h - 28);
 
-    // Axes
     ctx.strokeStyle = "#94a3b8";
     ctx.lineWidth = 1;
     if (ymin <= 0 && ymax >= 0) {
@@ -1158,7 +1513,6 @@
       ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0, h); ctx.stroke();
     }
 
-    // Curve
     ctx.strokeStyle = "#0d9488";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1180,7 +1534,6 @@
   function renderAskTab() {
     const wrap = el("div", { class: "ll-stack" });
 
-    // Lecture Tutor Chat
     const chatCard = el("div", { class: "ll-card ll-stack" }, [
       el("div", { class: "ll-row-between" }, [
         el("h3", { text: "Lecture Tutor" }),
@@ -1191,15 +1544,11 @@
       chatCard.appendChild(el("p", { class: "ll-muted", text: "Ask a doubt from this lecture. Every answer links to a timestamp or says it isn't covered." }));
     }
     for (const m of state.chat) {
-      const bubble = el("div", { class: `ll-msg ${m.role === "user" ? "ll-msg-user" : "ll-msg-bot"}` }, [
-        el("div", { text: m.text }),
-      ]);
+      const bubble = el("div", { class: `ll-msg ${m.role === "user" ? "ll-msg-user" : "ll-msg-bot"}` }, [el("div", { text: m.text })]);
       if (m.timestamps?.length) {
         const tsRow = el("div", { class: "ll-row", style: { marginTop: "5px", flexWrap: "wrap" } });
         for (const t of m.timestamps) {
-          tsRow.appendChild(
-            el("button", { class: "ll-ts-btn", type: "button", text: `${fmtTime(t.second)} · ${t.label.slice(0, 26)}`, onclick: () => seekTo(t.second) })
-          );
+          tsRow.appendChild(el("button", { class: "ll-ts-btn", type: "button", text: `${fmtTime(t.second)} · ${t.label.slice(0, 26)}`, onclick: () => seekTo(t.second) }));
         }
         bubble.appendChild(tsRow);
       }
@@ -1218,11 +1567,7 @@
         state.chat.push({ role: "user", text: q });
         renderSidebar();
         try {
-          const res = await api("/ask", "POST", {
-            video_id: state.videoId,
-            question: q,
-            language: state.profile.language || "English",
-          });
+          const res = await api("/ask", "POST", { video_id: state.videoId, question: q, language: state.profile.language || "English" });
           state.chat.push({ role: "bot", text: res.answer, timestamps: res.timestamps || [] });
         } catch (err) {
           state.chat.push({ role: "bot", text: `Error: ${err.message}`, timestamps: [] });
@@ -1234,7 +1579,7 @@
     chatCard.appendChild(el("div", { class: "ll-row" }, [qInp, askBtn]));
     wrap.appendChild(chatCard);
 
-    // My Words (Phase 3)
+    // My Words
     const wordsInp = el("input", { class: "ll-input", type: "text", placeholder: "Second teacher's terms (comma-separated)…" });
     const mwCard = el("div", { class: "ll-card ll-stack" }, [
       el("h3", { text: "My Words (Term Mapper)" }),
@@ -1264,25 +1609,26 @@
     if (state.myWordsResult?.loading) {
       mwCard.appendChild(el("div", {}, [el("span", { class: "ll-spinner" }), "Mapping terms…"]));
     } else if (state.myWordsResult?.mappings?.length) {
-      const tbl = el("table", { class: "ll-table" }, [
-        el("thead", {}, el("tr", {}, [el("th", { text: "Teacher 1" }), el("th", { text: "Teacher 2" }), el("th", { text: "Time" })])),
-        el(
-          "tbody",
-          {},
-          state.myWordsResult.mappings.map((m) =>
-            el("tr", {}, [
-              el("td", { text: m.teacher_one_term }),
-              el("td", { text: m.teacher_two_term }),
-              el("td", {}, el("button", { class: "ll-ts-btn", type: "button", text: fmtTime(m.second), onclick: () => seekTo(m.second) })),
-            ])
-          )
-        ),
-      ]);
-      mwCard.appendChild(tbl);
+      mwCard.appendChild(
+        el("table", { class: "ll-table" }, [
+          el("thead", {}, el("tr", {}, [el("th", { text: "Teacher 1" }), el("th", { text: "Teacher 2" }), el("th", { text: "Time" })])),
+          el(
+            "tbody",
+            {},
+            state.myWordsResult.mappings.map((m) =>
+              el("tr", {}, [
+                el("td", { text: m.teacher_one_term }),
+                el("td", { text: m.teacher_two_term }),
+                el("td", {}, el("button", { class: "ll-ts-btn", type: "button", text: fmtTime(m.second), onclick: () => seekTo(m.second) })),
+              ])
+            )
+          ),
+        ])
+      );
     }
     wrap.appendChild(mwCard);
 
-    // Why This Formula (Phase 3)
+    // Why This Formula
     const fInp = el("input", {
       class: "ll-input",
       type: "text",
@@ -1293,14 +1639,7 @@
       el("h3", { text: "Why This Formula" }),
       el("div", { class: "ll-row" }, [
         fInp,
-        el("button", {
-          class: "ll-btn ll-btn-sm",
-          type: "button",
-          text: "Derive",
-          onclick: () => {
-            if (fInp.value.trim()) openFormulaDerivation(fInp.value.trim());
-          },
-        }),
+        el("button", { class: "ll-btn ll-btn-sm", type: "button", text: "Derive", onclick: () => { if (fInp.value.trim()) openFormulaDerivation(fInp.value.trim()); } }),
       ]),
     ]);
     if (state.deriveResult?.loading) {
@@ -1309,9 +1648,7 @@
       const dr = state.deriveResult;
       wfCard.appendChild(el("div", { class: "ll-alert ll-alert-stuck", text: dr.ai_notice || "AI-generated — verify against your book." }));
       wfCard.appendChild(el("p", { text: dr.intuition }));
-      for (const s of dr.steps) {
-        wfCard.appendChild(el("div", { class: "ll-muted", text: `${s.step}. ${s.title}: ${s.detail}` }));
-      }
+      for (const s of dr.steps) wfCard.appendChild(el("div", { class: "ll-muted", text: `${s.step}. ${s.title}: ${s.detail}` }));
       if (dr.graph?.enabled) {
         const canvas = el("canvas", { class: "ll-canvas" });
         const slider = el("input", {
@@ -1338,23 +1675,16 @@
   function renderReviseTab() {
     const wrap = el("div", { class: "ll-stack" });
 
-    // Exam Night Sheet button
     wrap.appendChild(
       el("div", { class: "ll-card ll-row-between" }, [
         el("div", {}, [
           el("strong", { text: "Exam Night Sheet" }),
-          el("div", { class: "ll-muted", text: "One printable page of key parts & weak spots" }),
+          el("div", { class: "ll-muted", text: state.profile.date ? `Tailored for exam date ${state.profile.date}` : "One printable page of key parts & weak spots" }),
         ]),
-        el("button", {
-          class: "ll-btn ll-btn-primary ll-btn-sm",
-          type: "button",
-          text: "Open Sheet",
-          onclick: () => sendBg({ type: "LL_OPEN_SHEET", videoId: state.videoId }),
-        }),
+        el("button", { class: "ll-btn ll-btn-primary ll-btn-sm", type: "button", text: "Open Sheet", onclick: () => sendBg({ type: "LL_OPEN_SHEET", videoId: state.videoId }) }),
       ])
     );
 
-    // Search My Lectures
     const sInp = el("input", { class: "ll-input", type: "search", placeholder: "Search all opened lectures…" });
     const searchCard = el("div", { class: "ll-card ll-stack" }, [
       el("h3", { text: "Search My Lectures" }),
@@ -1379,7 +1709,7 @@
       ]),
     ]);
     if (Array.isArray(state.searchResults)) {
-      if (state.searchResults.length === 0) {
+      if (!state.searchResults.length) {
         searchCard.appendChild(el("p", { class: "ll-muted", text: "No matches found." }));
       } else {
         for (const r of state.searchResults.slice(0, 6)) {
@@ -1405,20 +1735,15 @@
     }
     wrap.appendChild(searchCard);
 
-    // Wrong answers, Lost marks, Parked doubts
-    const sections = [
+    for (const sec of [
       { kind: "wrong", title: "Wrong Answers" },
       { kind: "lost", title: "Lost Marks" },
       { kind: "doubt", title: "Parked Doubts" },
-    ];
-    for (const sec of sections) {
+    ]) {
       const items = state.marks.filter((m) => m.kind === sec.kind);
-      const card = el("div", { class: "ll-card ll-stack" }, [
-        el("h3", { text: `${sec.title} (${items.length})` }),
-      ]);
-      if (!items.length) {
-        card.appendChild(el("span", { class: "ll-muted", text: "Nothing recorded here yet." }));
-      } else {
+      const card = el("div", { class: "ll-card ll-stack" }, [el("h3", { text: `${sec.title} (${items.length})` })]);
+      if (!items.length) card.appendChild(el("span", { class: "ll-muted", text: "Nothing recorded here yet." }));
+      else {
         for (const m of items.slice(0, 10)) {
           card.appendChild(
             el("div", { class: "ll-row-between" }, [
@@ -1447,7 +1772,6 @@
     if (!state.sidebarOpen) return;
     sidebarEl.textContent = "";
 
-    // Resize drag handle
     const handle = el("div", { id: "ll-resize-handle", title: "Drag to resize sidebar" });
     handle.addEventListener("mousedown", startResize);
     sidebarEl.appendChild(handle);
@@ -1462,15 +1786,9 @@
 
     const header = el("div", { class: "ll-header" }, [
       el("div", { class: "ll-header-top" }, [
-        el("div", { class: "ll-brand", text: "LectureLens 2.0" }),
+        el("div", { class: "ll-brand", text: "LectureLens 2.1" }),
         el("div", { class: "ll-row" }, [
-          el("button", {
-            class: "ll-icon-btn",
-            type: "button",
-            title: "Open Student Dashboard",
-            text: "Dashboard ↗",
-            onclick: () => sendBg({ type: "LL_OPEN_DASHBOARD" }),
-          }),
+          el("button", { class: "ll-icon-btn", type: "button", title: "Open Student Dashboard", text: "Dashboard ↗", onclick: () => sendBg({ type: "LL_OPEN_DASHBOARD" }) }),
           el("button", {
             class: "ll-icon-btn",
             type: "button",
@@ -1495,7 +1813,10 @@
           }),
         ]),
       ]),
-      el("div", { class: "ll-plan-banner" }, [el("span", { text: planText })]),
+      el("div", { class: "ll-plan-banner", style: { cursor: "pointer" }, title: "Click to change exam date", onclick: () => { state.showExamPromptModal = true; renderModals(); } }, [
+        el("span", { text: planText }),
+        el("span", { style: { fontSize: "11px" }, text: "Edit" }),
+      ]),
       el("div", { class: "ll-header-controls" }, [
         el("button", {
           class: `ll-chip-btn${state.profile.auto_skip ? " active" : ""}`,
@@ -1503,6 +1824,17 @@
           text: `Auto-skip: ${state.profile.auto_skip ? "ON" : "OFF"}`,
           onclick: () => {
             state.profile.auto_skip = !state.profile.auto_skip;
+            renderSidebar();
+          },
+        }),
+        el("button", {
+          class: `ll-chip-btn${state.stuckDetectorEnabled ? " active" : ""}`,
+          type: "button",
+          title: "Offers an easy explanation after 2 rewinds of the same part",
+          text: `Stuck Detect: ${state.stuckDetectorEnabled ? "ON" : "OFF"}`,
+          onclick: () => {
+            state.stuckDetectorEnabled = !state.stuckDetectorEnabled;
+            savePrefs();
             renderSidebar();
           },
         }),
@@ -1540,13 +1872,9 @@
     else if (state.activeTab === "ask") body.appendChild(renderAskTab());
     else body.appendChild(renderReviseTab());
 
-    // Footer (matches PDF wireframe)
     const footer = el("div", { class: "ll-footer" });
     if (state.showTeachbackInput) {
-      const tbTa = el("textarea", {
-        class: "ll-textarea",
-        placeholder: "Explain the current topic in your own words…",
-      });
+      const tbTa = el("textarea", { class: "ll-textarea", placeholder: "Explain the current topic in your own words…" });
       footer.appendChild(tbTa);
       footer.appendChild(
         el("div", { class: "ll-row-between" }, [
@@ -1583,7 +1911,7 @@
           text: "Explain simpler",
           onclick: () => {
             const v = getVideo();
-            triggerStuckDetector(Math.floor(v?.currentTime || 0));
+            triggerExplainSimpler(Math.floor(v?.currentTime || 0));
           },
         }),
         el("button", {
@@ -1597,14 +1925,7 @@
         }),
       ])
     );
-    footer.appendChild(
-      el("button", {
-        class: "ll-btn ll-btn-primary",
-        type: "button",
-        text: "Capture board",
-        onclick: captureBoard,
-      })
-    );
+    footer.appendChild(el("button", { class: "ll-btn ll-btn-primary", type: "button", text: "Capture board & explain", onclick: captureBoard }));
 
     sidebarEl.appendChild(header);
     sidebarEl.appendChild(tabs);
@@ -1614,7 +1935,9 @@
 
   function renderAll() {
     renderPlayerBar();
+    renderYouTubeGoldMarks();
     renderSidebar();
+    renderStuckBanner();
   }
 
   // -----------------------------------------------------------------------
@@ -1631,7 +1954,7 @@
   });
 
   // -----------------------------------------------------------------------
-  // YouTube SPA Navigation Watcher (works when switching videos w/o reload)
+  // YouTube SPA Navigation Watcher
   // -----------------------------------------------------------------------
   let lastHref = window.location.href;
   async function boot() {
@@ -1651,8 +1974,9 @@
       if (window.location.href !== lastHref) {
         lastHref = window.location.href;
         loadLectureForCurrentPage();
-      } else if (state.videoId && barEl && !barEl.isConnected) {
-        mountPlayerBar();
+      } else if (state.videoId) {
+        if (barEl && !barEl.isConnected) mountPlayerBar();
+        if (state.topics.length && !document.querySelector(".ll-yt-gold-layer")) renderYouTubeGoldMarks();
       }
       wireVideoEvents();
     }, 1500);

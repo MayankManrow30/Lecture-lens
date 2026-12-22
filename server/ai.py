@@ -708,7 +708,7 @@ def explain_simpler(
 # ---------------------------------------------------------------------------
 # 7. Board Reader (Phase 3 - multimodal)
 # ---------------------------------------------------------------------------
-def read_board_image(image_data_url: str, context: str = "") -> tuple[dict[str, Any], str]:
+def read_board_image(image_data_url: str, context: str = "", language: str = "English") -> tuple[dict[str, Any], str]:
     raw = image_data_url.strip()
     mime = "image/jpeg"
     b64 = raw
@@ -717,7 +717,8 @@ def read_board_image(image_data_url: str, context: str = "") -> tuple[dict[str, 
         mime = m.group(1)
         b64 = m.group(2)
 
-    prompt = load_prompt("board") + (f"\n\nLecture context: {context}" if context else "")
+    lang_label = "Hinglish" if language.lower().startswith("hing") else "Simple English"
+    prompt = load_prompt("board", language=lang_label) + (f"\n\nLecture context: {context}" if context else "")
 
     def _validate(data: dict[str, Any]) -> dict[str, Any]:
         return {

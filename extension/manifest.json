@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LectureLens 2.0",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Turn YouTube lectures into exam-focused study sessions with topic maps, timestamped tutoring, quizzes, and weak-spot tracking.",
   "icons": {
     "16": "icons/icon-16.png",
