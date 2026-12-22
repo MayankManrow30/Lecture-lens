@@ -2,60 +2,60 @@
 /* Single accent colour: teal (#0d9488), system font, light & dark mode */
 
 :root {
-  --ll-accent: #0d9488;
-  --ll-accent-hover: #0f766e;
-  --ll-accent-soft: #ccfbf1;
+  --ll-accent: #0f766e;
+  --ll-accent-hover: #115e59;
+  --ll-accent-soft: #e6f5f2;
   --ll-accent-text: #0f766e;
-  --ll-def: #f59e0b;
-  --ll-example: #ec4899;
-  --ll-danger: #dc2626;
-  --ll-success: #16a34a;
+  --ll-def: #d97706;
+  --ll-example: #be185d;
+  --ll-danger: #b91c1c;
+  --ll-success: #15803d;
 
-  --ll-bg: #f8fafc;
+  --ll-bg: #f8f5ee;
   --ll-surface: #ffffff;
-  --ll-surface-2: #f1f5f9;
-  --ll-border: #e2e8f0;
-  --ll-text: #0f172a;
-  --ll-muted: #64748b;
-  --ll-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+  --ll-surface-2: #f1ece2;
+  --ll-border: #e3dcd0;
+  --ll-text: #1a1816;
+  --ll-muted: #666057;
+  --ll-shadow: 0 10px 30px rgba(26, 24, 22, 0.14);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ll-accent-soft: #134e4a;
+    --ll-accent-soft: #14322e;
     --ll-accent-text: #5eead4;
-    --ll-bg: #0f172a;
-    --ll-surface: #1e293b;
-    --ll-surface-2: #0b1220;
-    --ll-border: #334155;
-    --ll-text: #f1f5f9;
-    --ll-muted: #94a3b8;
-    --ll-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --ll-bg: #121110;
+    --ll-surface: #1b1917;
+    --ll-surface-2: #25221f;
+    --ll-border: #34302c;
+    --ll-text: #f5f2ec;
+    --ll-muted: #a8a29a;
+    --ll-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
   }
 }
 
 .ll-theme-light {
-  --ll-accent-soft: #ccfbf1;
+  --ll-accent-soft: #e6f5f2;
   --ll-accent-text: #0f766e;
-  --ll-bg: #f8fafc;
+  --ll-bg: #f8f5ee;
   --ll-surface: #ffffff;
-  --ll-surface-2: #f1f5f9;
-  --ll-border: #e2e8f0;
-  --ll-text: #0f172a;
-  --ll-muted: #64748b;
-  --ll-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+  --ll-surface-2: #f1ece2;
+  --ll-border: #e3dcd0;
+  --ll-text: #1a1816;
+  --ll-muted: #666057;
+  --ll-shadow: 0 10px 30px rgba(26, 24, 22, 0.14);
 }
 
 .ll-theme-dark {
-  --ll-accent-soft: #134e4a;
+  --ll-accent-soft: #14322e;
   --ll-accent-text: #5eead4;
-  --ll-bg: #0f172a;
-  --ll-surface: #1e293b;
-  --ll-surface-2: #0b1220;
-  --ll-border: #334155;
-  --ll-text: #f1f5f9;
-  --ll-muted: #94a3b8;
-  --ll-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --ll-bg: #121110;
+  --ll-surface: #1b1917;
+  --ll-surface-2: #25221f;
+  --ll-border: #34302c;
+  --ll-text: #f5f2ec;
+  --ll-muted: #a8a29a;
+  --ll-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 
 /* ---------------- Under-video Colour Bar & Quick Actions ---------------- */
@@ -840,4 +840,63 @@
   border-radius: 99px;
   background: #fef3c7;
   color: #92400e;
+}
+
+/* ---------------- PIXEL TITANS Attribution beside Exam Countdown ---------------- */
+.ll-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ll-pt-credit {
+  text-align: right;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.ll-pt-credit strong {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ll-text);
+}
+
+.ll-pt-credit span {
+  display: block;
+  font-size: 8.5px;
+  color: var(--ll-muted);
+  margin-top: 1px;
+}
+
+.ll-note-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--ll-surface-2);
+  border: 1px solid var(--ll-border);
+  font-size: 11.5px;
+}
+
+.ll-file-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px dashed var(--ll-accent);
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent-text);
+  cursor: pointer;
+}
+
+.ll-file-label input[type="file"] {
+  display: none;
 }

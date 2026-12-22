@@ -10,7 +10,10 @@
       document.querySelector('meta[name="color-scheme"]').content = saved || "light dark";
     } catch {}
   </script>
-  <title>LectureLens 2.0 — Student Dashboard</title>
+  <title>LectureLens — Student Dashboard · PIXEL TITANS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/dashboard/assets/styles.css">
 </head>
 <body>
@@ -19,13 +22,12 @@
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">LL</span>
         <div>
-          <h1>LectureLens 2.0</h1>
-          <p class="subtitle">Student Study Dashboard</p>
+          <h1>LectureLens</h1>
+          <p class="subtitle">by <strong>PIXEL TITANS</strong> · Mayank Manrow</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <span id="ai-status-pill" class="pill pill-neutral">Checking server…</span>
         <a href="/install" class="btn btn-secondary">Get Extension</a>
         <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="Toggle color theme">
           <span class="theme-label-light">☾ Dark</span>
@@ -276,41 +278,31 @@
       </div>
     </section>
 
-    <!-- SETTINGS PANEL -->
+    <!-- SETTINGS PANEL (Appearance only) -->
     <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <div class="two-col">
-        <article class="card stack">
-          <h2>Extension Sync &amp; Server</h2>
-          <p class="muted">Paste your Chrome extension’s Device ID here so both stay synced to the same marks and exam plan.</p>
-          <label>Device ID
-            <input id="set-device-id" class="input" type="text" placeholder="ll-xxxxxxxxxxxx">
-          </label>
-          <div class="row-end">
-            <button id="btn-save-device" class="btn btn-primary" type="button">Apply Device ID</button>
-          </div>
-          <div class="divider"></div>
-          <h3>Appearance</h3>
-          <div class="theme-picker" role="radiogroup" aria-label="Color theme preference">
-            <button type="button" class="pill-btn" data-theme="light dark">System</button>
-            <button type="button" class="pill-btn" data-theme="light">Light</button>
-            <button type="button" class="pill-btn" data-theme="dark">Dark</button>
-          </div>
-        </article>
-
-        <article class="card stack">
-          <h2>AI Provider Status</h2>
-          <div id="settings-ai-info" class="stack-list">
-            <p class="muted">Loading server status…</p>
-          </div>
-          <div class="divider"></div>
-          <p class="muted">
-            API keys live only in <code>server/.env</code> — never inside the Chrome extension.
-            Add <code>GEMINI_API_KEY</code> (and optionally <code>GROQ_API_KEY</code> as backup) and restart the server.
-          </p>
-        </article>
-      </div>
+      <article class="card stack settings-solo">
+        <div>
+          <h2>Appearance</h2>
+          <p class="muted">Choose how LectureLens looks on your screen. System follows your device preference automatically.</p>
+        </div>
+        <div class="theme-picker" role="radiogroup" aria-label="Color theme preference">
+          <button type="button" class="pill-btn" data-theme="light dark">System</button>
+          <button type="button" class="pill-btn" data-theme="light">Light</button>
+          <button type="button" class="pill-btn" data-theme="dark">Dark</button>
+        </div>
+      </article>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>© 2026 <strong>Built by team PIXEL TITANS (Mayank Manrow)</strong>. All rights reserved.</span>
+      <span class="footer-links">
+        <a href="/install">Download Extension</a>
+        <a href="/privacy">Privacy Policy</a>
+      </span>
+    </div>
+  </footer>
 
   <script src="/dashboard/assets/app.js"></script>
 </body>

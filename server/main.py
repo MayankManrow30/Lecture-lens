@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -70,6 +70,14 @@ class AskIn(BaseModel):
     video_id: str
     question: str = Field(..., min_length=1, max_length=1000)
     language: str = "English"
+    device_id: str = "default-device"
+
+
+class NoteIn(BaseModel):
+    device_id: str = "default-device"
+    video_id: str = ""
+    filename: str = "Study Notes"
+    content: str = Field(..., min_length=1, max_length=50000)
 
 
 class QuizIn(BaseModel):
@@ -236,158 +244,559 @@ def download_extension():
 
 @app.get("/install", response_class=HTMLResponse, include_in_schema=False)
 def serve_install_page():
-    """Clean shareable landing & download page for friends and seniors."""
+    """Editorial product & install landing page by team PIXEL TITANS (Mayank Manrow)."""
     page = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>LectureLens 2.0 — Download & Install</title>
+<title>LectureLens by PIXEL TITANS — Study YouTube lectures, not just watch them</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: light dark;
-    --accent: #0d9488;
-    --accent-hover: #0f766e;
-    --accent-soft: light-dark(#ccfbf1, #134e4a);
-    --accent-text: light-dark(#0f766e, #5eead4);
-    --bg: light-dark(#f8fafc, #0b1120);
-    --surface: light-dark(#ffffff, #131c31);
-    --surface-2: light-dark(#f1f5f9, #1c2842);
-    --border: light-dark(#e2e8f0, #2b3a55);
-    --text: light-dark(#0f172a, #f1f5f9);
-    --muted: light-dark(#64748b, #94a3b8);
+    --paper: light-dark(#f8f5ee, #121110);
+    --surface: light-dark(#ffffff, #1b1917);
+    --surface-2: light-dark(#f1ece2, #25221f);
+    --ink: light-dark(#1a1816, #f5f2ec);
+    --muted: light-dark(#666057, #a8a29a);
+    --border: light-dark(#e3dcd0, #34302c);
+    --accent: #0f766e;
+    --accent-bright: #14b8a6;
+    --accent-soft: light-dark(#e6f5f2, #14322e);
+    --gold: #d97706;
+    --gold-soft: light-dark(#fef3c7, #3d2c11);
+    --pink: #be185d;
+    --pink-soft: light-dark(#fce7f3, #3a1929);
+    --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+    --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background: var(--bg);
-    color: var(--text);
+    font-family: var(--font-body);
+    background: var(--paper);
+    color: var(--ink);
     line-height: 1.55;
-    padding: 28px 18px 48px;
+    -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
-  .hero {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 32px 28px;
-    text-align: center;
-    box-shadow: 0 8px 28px light-dark(rgba(15,23,42,0.06), rgba(0,0,0,0.35));
+  a { color: inherit; }
+
+  /* Sticky Nav */
+  nav.top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
   }
-  .logo {
-    display: inline-grid;
-    place-items: center;
-    width: 56px;
-    height: 56px;
-    border-radius: 15px;
-    background: var(--accent);
-    color: #fff;
-    font-weight: 800;
-    font-size: 22px;
-    margin-bottom: 14px;
-  }
-  h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
-  .lead { margin: 0 auto 22px; max-width: 540px; color: var(--muted); font-size: 15px; }
-  .bar-demo {
+  .nav-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 13px 20px;
     display: flex;
-    height: 10px;
-    max-width: 420px;
-    margin: 0 auto 22px;
-    border-radius: 99px;
-    overflow: hidden;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
   }
-  .bar-demo span:nth-child(1) { width: 46%; background: #0d9488; }
-  .bar-demo span:nth-child(2) { width: 29%; background: #f59e0b; }
-  .bar-demo span:nth-child(3) { width: 25%; background: #ec4899; }
-  .cta-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--paper);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.02em;
+  }
+  .brand-text strong {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1.1;
+  }
+  .brand-text span {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .nav-links a { text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+  .nav-cta {
+    background: var(--ink);
+    color: var(--paper) !important;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+
+  /* Container */
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* Hero */
+  .hero {
+    padding: 58px 0 42px;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 36px;
+    align-items: center;
+  }
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 38px; }
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 11px;
+    border-radius: 99px;
+    background: var(--gold-soft);
+    color: var(--gold);
+    border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.15rem, 4.4vw, 3.25rem);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    margin: 0 0 16px;
+  }
+  h1 mark {
+    background: linear-gradient(transparent 58%, color-mix(in srgb, #fbbf24 55%, transparent) 58%);
+    color: inherit;
+    padding: 0 3px;
+  }
+  .hero-lead {
+    font-size: 16.5px;
+    color: var(--muted);
+    margin: 0 0 26px;
+    max-width: 520px;
+  }
+  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .btn {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
+    gap: 8px;
+    font-family: var(--font-body);
+    font-size: 14.5px;
+    font-weight: 700;
     padding: 12px 22px;
     border-radius: 10px;
-    font-weight: 700;
-    font-size: 14.5px;
     text-decoration: none;
-    border: 1px solid var(--border);
+    border: 1.5px solid var(--border);
     cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease;
   }
-  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn-primary:hover { background: var(--accent-hover); }
-  .btn-secondary { background: var(--surface-2); color: var(--text); }
-  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
-  .card {
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #115e59; }
+  .btn-outline {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .hero-note {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  /* Interactive-style player mockup */
+  .mockup {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 18px 40px light-dark(rgba(26,24,22,0.08), rgba(0,0,0,0.45));
+  }
+  .mock-screen {
+    background: #1a1816;
+    border-radius: 11px;
+    padding: 20px 18px 14px;
+    color: #f5f2ec;
+    position: relative;
+  }
+  .mock-top {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #d6d0c4;
+    margin-bottom: 30px;
+  }
+  .mock-badge {
+    background: rgba(251, 191, 36, 0.18);
+    color: #fde047;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+  .mock-title {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 22px;
+  }
+  .mock-playline {
+    position: relative;
+    height: 7px;
+    background: #3d3935;
+    border-radius: 99px;
+    margin-bottom: 8px;
+  }
+  .mock-played {
+    width: 44%;
+    height: 100%;
+    background: #e11d48;
+    border-radius: 99px;
+  }
+  .gold-pin {
+    position: absolute;
+    top: -4px;
+    height: 15px;
+    background: linear-gradient(180deg, #fde047, #f59e0b);
+    border: 1px solid #fffbeb;
+    border-radius: 3px;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+  }
+  .gold-pin::after {
+    content: "★";
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #fbbf24;
+  }
+  .mock-cbar {
+    display: flex;
+    height: 10px;
+    border-radius: 99px;
+    overflow: hidden;
+    gap: 2px;
+    margin-top: 12px;
+  }
+  .mock-cbar span:nth-child(1) { flex: 3; background: var(--accent-bright); }
+  .mock-cbar span:nth-child(2) { flex: 2; background: #f59e0b; }
+  .mock-cbar span:nth-child(3) { flex: 2.2; background: #ec4899; }
+  .mock-cbar span:nth-child(4) { flex: 2.5; background: var(--accent-bright); }
+  .mock-chips {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    font-size: 11.5px;
+    color: var(--muted);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mock-pill {
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  /* Story strip (inspired by pixeltitans.onrender.com) */
+  .story {
+    margin: 26px 0 48px;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+  }
+  .story h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+    margin: 0 0 8px;
+    letter-spacing: -0.02em;
+  }
+  .story p { margin: 0 0 22px; color: var(--muted); max-width: 680px; }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 14px;
+  }
+  .metric {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .metric strong {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 26px;
+    line-height: 1.1;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+  .metric span { font-size: 12.5px; color: var(--muted); }
+
+  /* Sections */
+  section.block { padding: 36px 0; }
+  .sec-head { margin-bottom: 22px; }
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+    letter-spacing: -0.025em;
+    margin: 0 0 6px;
+  }
+  .sec-head p { margin: 0; color: var(--muted); max-width: 620px; }
+
+  .feat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+    gap: 14px;
+  }
+  .feat {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 22px 24px;
+    border-radius: 12px;
+    padding: 16px 18px;
   }
-  .card h2 { margin: 0 0 12px; font-size: 18px; color: var(--accent-text); }
-  ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
-  li strong { color: var(--text); }
+  .feat-tag {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  .t-core { background: var(--accent-soft); color: var(--accent); }
+  .t-edge { background: var(--gold-soft); color: var(--gold); }
+  .t-extra { background: var(--pink-soft); color: var(--pink); }
+  .feat h3 {
+    font-family: var(--font-display);
+    font-size: 15.5px;
+    margin: 0 0 5px;
+  }
+  .feat p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Walkthrough steps */
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .step-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 13px;
+    padding: 20px;
+  }
+  .step-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .step-card h3 { font-family: var(--font-display); font-size: 16px; margin: 0 0 6px; }
+  .step-card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* Install card */
+  .install-box {
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+    padding: 28px;
+    margin: 22px 0 40px;
+  }
+  .install-box h2 { font-family: var(--font-display); margin: 0 0 12px; font-size: 22px; }
+  .install-box ol { margin: 0 0 20px; padding-left: 20px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
   code {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
     background: var(--surface-2);
     border: 1px solid var(--border);
     padding: 1px 6px;
     border-radius: 5px;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    font-size: 12.5px;
   }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
-  .feat {
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 14px;
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 28px 0 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
     font-size: 13px;
+    color: var(--muted);
   }
-  .feat strong { display: block; margin-bottom: 3px; color: var(--text); }
-  .feat span { color: var(--muted); }
-  footer { text-align: center; font-size: 12px; color: var(--muted); }
-  footer a { color: var(--accent-text); text-decoration: none; }
+  footer strong { color: var(--ink); }
+  footer .links { display: flex; gap: 16px; flex-wrap: wrap; }
+  footer a { text-decoration: none; }
+  footer a:hover { color: var(--ink); }
 </style>
 </head>
 <body>
+  <nav class="top" aria-label="Primary navigation">
+    <div class="nav-inner">
+      <a class="brand" href="/install">
+        <span class="brand-mark" aria-hidden="true">LL</span>
+        <span class="brand-text">
+          <strong>LectureLens</strong>
+          <span>by PIXEL TITANS · Mayank Manrow</span>
+        </span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#install">Install</a>
+        <a href="/dashboard" class="nav-cta">Student Dashboard →</a>
+      </div>
+    </div>
+  </nav>
+
   <main class="wrap">
     <section class="hero">
-      <div class="logo" aria-hidden="true">LL</div>
-      <h1>LectureLens 2.0</h1>
-      <p class="lead">Turn any YouTube lecture into an exam-focused study session with topic maps, timestamped English/Hinglish tutoring, quizzes, Exam Match, and a live Student Dashboard.</p>
-      <div class="bar-demo" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div>
+        <div class="eyebrow">★ LectureLens 2.1 · Free Chrome Extension</div>
+        <h1>Stop rewatching lectures. <mark>Start studying them.</mark></h1>
+        <p class="hero-lead">LectureLens reads a YouTube lecture before you press play. It asks when your exam is, paints golden marks on the important parts, catches you when you rewind, quizzes you at the end, and builds a one-page Exam Night Sheet.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/download/extension">⬇ Download Chrome Extension</a>
+          <a class="btn btn-outline" href="/dashboard">Open Student Dashboard →</a>
+        </div>
+        <p class="hero-note">Free · Works in Chrome, Brave, Edge &amp; Arc · No API key or Python setup required.</p>
+      </div>
+
+      <div class="mockup" aria-label="LectureLens preview on YouTube">
+        <div class="mock-screen">
+          <div class="mock-top">
+            <span>Exam in 2 days · 14 min plan</span>
+            <span class="mock-badge">PIXEL TITANS</span>
+          </div>
+          <div class="mock-title">Newton's Laws — Crash Revision</div>
+          <div class="mock-playline">
+            <div class="mock-played"></div>
+            <div class="gold-pin" style="left: 24%; width: 14%;" title="Important concept"></div>
+            <div class="gold-pin" style="left: 62%; width: 16%;" title="Exam Match"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:#a8a29a;">
+            <span>0:00</span><span>★ Golden marks = exam focus</span><span>48:20</span>
+          </div>
+        </div>
+        <div class="mock-cbar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <div class="mock-chips">
+          <span><b style="color:var(--accent)">●</b> Key &nbsp; <b style="color:var(--gold)">●</b> Definition &nbsp; <b style="color:var(--pink)">●</b> Example</span>
+          <span class="mock-pill">Got it · Lost · Park doubt</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="story">
+      <h2>Arjun's exam is tomorrow. The lecture is 50 minutes.</h2>
+      <p>The moment he opens the video, LectureLens asks when his exam is. It highlights the key concepts with golden stars on YouTube's playline, lets him upload his own PDF notes under Ask, notices when he rewinds twice, and opens a quick MCQ quiz right when the lecture ends.</p>
+      <div class="metrics">
+        <div class="metric"><strong>1 tap</strong><span>Exam date check when a lecture opens</span></div>
+        <div class="metric"><strong>4 layers</strong><span>Automatic YouTube caption reading</span></div>
+        <div class="metric"><strong>2 rewinds</strong><span>Stuck Detector offers an easy explanation</span></div>
+        <div class="metric"><strong>1 page</strong><span>Printable Exam Night Sheet with timestamps</span></div>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="sec-head">
+        <h2>Everything a real study session needs</h2>
+        <p>Built across all 3 phases of the LectureLens specification — every tool lives right next to your YouTube video and syncs to the Student Dashboard.</p>
+      </div>
+      <div class="feat-grid">
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Topic Map &amp; Colour Bar</h3><p>Splits the lecture into teal (key), orange (definition), and pink (example) segments so you jump straight to what matters.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Golden Playline Marks</h3><p>Glowing golden ★ markers sit directly on YouTube's scrub bar for high-priority and past-paper matched moments.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>First-Open Exam Date Check</h3><p>Asks when your exam is when you open a lecture and adapts topic priorities, minutes needed, and your revision sheet.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Lecture Tutor (EN / Hinglish)</h3><p>Answers doubts strictly from the lecture transcript and your uploaded notes — linking timestamps or saying when it isn't covered.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Upload Your Own Notes</h3><p>Upload PDF, TXT, or MD notes (or paste text) right under Ask so the tutor cites your own material alongside the video.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Auto-skip &amp; Checkpoint Quiz</h3><p>Skips low-priority parts when toggled ON and checks understanding after each topic — plus an automatic End-of-Video MCQ quiz.</p></article>
+        <article class="feat"><span class="feat-tag t-core">Phase 1</span><h3>Visible Stuck Detector</h3><p>After two rewinds of the same part, a floating prompt pops up offering a simpler explanation and a 1-minute basics check.</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Exam Match</h3><p>Paste your syllabus and past-paper questions; topics get tagged with the exact matching question (unmatched stay untagged).</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Mistake Replay</h3><p>Every wrong quiz answer offers to replay the exact second that explains it, then asks a fresh similar question.</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Got it / Lost Buttons</h3><p>One tap while watching pins your confidence directly onto the colour bar and saves it in your Revise list.</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Exam Night Sheet</h3><p>Fits one printable page combining key parts, Exam Match questions, wrong answers, Lost marks, definitions, and formulas.</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Search My Lectures</h3><p>Search across every lecture you've opened and jump directly to that exact second on YouTube.</p></article>
+        <article class="feat"><span class="feat-tag t-edge">Phase 2</span><h3>Teach It Back</h3><p>Explain a topic in your own words; LectureLens highlights what's right, missing, or wrong with timestamps.</p></article>
+        <article class="feat"><span class="feat-tag t-extra">Phase 3</span><h3>Capture Board &amp; Explain</h3><p>Captures the paused formula or slide and explains it in very easy words (Simple English or Hinglish).</p></article>
+        <article class="feat"><span class="feat-tag t-extra">Phase 3</span><h3>Missing Basics</h3><p>A 1-minute diagnostic check on earlier concepts with a short refresher whenever you miss one.</p></article>
+        <article class="feat"><span class="feat-tag t-extra">Phase 3</span><h3>My Words · Formula Graph · Doubts</h3><p>Side-by-side teacher term mapping, interactive formula derivation graphs (marked AI-generated), and topic-break Doubt Parking.</p></article>
+      </div>
+    </section>
+
+    <section class="block" id="how">
+      <div class="sec-head">
+        <h2>How a session flows</h2>
+      </div>
+      <div class="steps">
+        <div class="step-card"><div class="step-num">01 · OPEN</div><h3>Set your exam date</h3><p>Pick Tomorrow, 3 days, 1 week, or any date. Your plan minutes and revision sheet update instantly.</p></div>
+        <div class="step-card"><div class="step-num">02 · WATCH</div><h3>Follow golden stars</h3><p>Jump straight to ★ marked concepts on YouTube's playline and tap Got it / Lost as you go.</p></div>
+        <div class="step-card"><div class="step-num">03 · ASK</div><h3>Chat with video + notes</h3><p>Upload your own PDF or text notes under Ask and get timestamped answers in Simple English or Hinglish.</p></div>
+        <div class="step-card"><div class="step-num">04 · FINISH</div><h3>MCQ quiz &amp; 1-page sheet</h3><p>When the video ends, take the short MCQ quiz and print your personalized Exam Night Sheet.</p></div>
+      </div>
+    </section>
+
+    <section class="install-box" id="install">
+      <h2>Install LectureLens 2.1 in 30 seconds</h2>
+      <ol>
+        <li>Click <strong>Download Chrome Extension</strong> below and <strong>unzip/extract</strong> the downloaded folder.</li>
+        <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code> / <code>brave://extensions</code>).</li>
+        <li>Turn <strong>ON</strong> the <strong>Developer mode</strong> switch in the top-right corner.</li>
+        <li>Click <strong>Load unpacked</strong> and pick the unzipped folder.</li>
+        <li>Open any YouTube lecture with captions — the sidebar, golden marks, and Exam Date prompt appear automatically.</li>
+      </ol>
       <div class="cta-row">
         <a class="btn btn-primary" href="/download/extension">⬇ Download Chrome Extension (.zip)</a>
-        <a class="btn btn-secondary" href="/dashboard">Open Student Dashboard</a>
-      </div>
-      <p class="note">Free · Works in Chrome, Brave, Edge &amp; Arc · No API key or Python setup needed</p>
-    </section>
-
-    <section class="card">
-      <h2>Install in 30 Seconds</h2>
-      <ol>
-        <li>Click <strong>Download Chrome Extension (.zip)</strong> above and <strong>unzip/extract</strong> the folder on your computer.</li>
-        <li>Open <code>chrome://extensions</code> in your browser (or <code>edge://extensions</code> / <code>brave://extensions</code>).</li>
-        <li>Turn <strong>ON</strong> the <strong>Developer mode</strong> toggle in the top-right corner.</li>
-        <li>Click <strong>Load unpacked</strong> and select the unzipped <code>lecturelens-extension</code> folder.</li>
-        <li>Open any YouTube lecture with captions — the colour bar and study sidebar appear automatically!</li>
-      </ol>
-    </section>
-
-    <section class="card">
-      <h2>What You Get</h2>
-      <div class="grid">
-        <div class="feat"><strong>Topic Map &amp; Colour Bar</strong><span>Teal = key, orange = definition, pink = example. Click any part to jump.</span></div>
-        <div class="feat"><strong>Lecture Tutor (EN / Hinglish)</strong><span>Answers strictly from the transcript with clickable timestamps.</span></div>
-        <div class="feat"><strong>Exam Plan &amp; Exam Match</strong><span>Paste past-paper questions to tag matching topics and skip extras.</span></div>
-        <div class="feat"><strong>Quizzes &amp; Mistake Replay</strong><span>Wrong answers replay the exact second and ask a similar question.</span></div>
-        <div class="feat"><strong>Stuck Detector &amp; Got it / Lost</strong><span>Detects rewinds and pins your weak spots right on the bar.</span></div>
-        <div class="feat"><strong>Exam Night Sheet &amp; Extras</strong><span>Printable 1-page sheet, Search, Teach It Back, Board Reader, My Words &amp; Formula Graph.</span></div>
+        <a class="btn btn-outline" href="/dashboard">Open Student Dashboard</a>
       </div>
     </section>
 
     <footer>
-      <a href="/dashboard">Student Dashboard</a> · <a href="/privacy">Privacy Policy</a> · <a href="/health">Server Status</a>
+      <div>© 2026 <strong>Built by team PIXEL TITANS (Mayank Manrow)</strong>. All rights reserved.</div>
+      <div class="links">
+        <a href="/dashboard">Dashboard</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/download/extension">Download ZIP</a>
+      </div>
     </footer>
   </main>
 </body>
@@ -491,7 +900,9 @@ def ask_tutor(payload: AskIn):
     lecture = db.get_lecture(payload.video_id)
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not saved yet. Load the lecture first.")
-    cache_key = f"ask:{payload.video_id}:{_hash_key(payload.language, payload.question.lower().strip())}"
+    notes = db.get_notes(device_id=payload.device_id, video_id=payload.video_id)
+    notes_text = "\n\n".join(f"[{n['filename']}]\n{n['content']}" for n in notes[:6])
+    cache_key = f"ask:{payload.video_id}:{_hash_key(payload.language, payload.question.lower().strip(), str(len(notes_text)))}"
     cached = db.get_cache(cache_key)
     if cached:
         data, source = cached
@@ -501,9 +912,89 @@ def ask_tutor(payload: AskIn):
         transcript=lecture["transcript"],
         language=payload.language,
         title=lecture["title"],
+        notes_text=notes_text,
     )
     db.set_cache(cache_key, data, source)
     return {**data, "source": source, "cached": False}
+
+
+@app.post("/notes")
+def add_note_text(payload: NoteIn):
+    saved = db.save_note(
+        device_id=payload.device_id,
+        video_id=payload.video_id,
+        filename=payload.filename,
+        content=payload.content,
+    )
+    return {"note": saved}
+
+
+@app.post("/notes/upload")
+async def upload_note_file(
+    file: UploadFile = File(...),
+    device_id: str = Form("default-device"),
+    video_id: str = Form(""),
+):
+    """Upload a .txt, .md, or .pdf note file and store extracted text."""
+    import io
+
+    raw = await file.read()
+    if len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large (max 8 MB).")
+
+    fname = (file.filename or "uploaded-notes.txt").strip()
+    lower = fname.lower()
+    extracted = ""
+    if lower.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(raw))
+            pages = [p.extract_text() or "" for p in reader.pages[:40]]
+            extracted = "\n\n".join(pages).strip()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not read PDF text: {exc}")
+    else:
+        try:
+            extracted = raw.decode("utf-8", errors="ignore").strip()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not read text file: {exc}")
+
+    if not extracted:
+        raise HTTPException(status_code=400, detail="No readable text found in this file.")
+
+    saved = db.save_note(
+        device_id=device_id,
+        video_id=video_id,
+        filename=fname,
+        content=extracted,
+    )
+    return {"note": saved}
+
+
+@app.get("/notes")
+def list_notes(device_id: str = "default-device", video_id: str | None = None):
+    rows = db.get_notes(device_id=device_id, video_id=video_id)
+    return {
+        "notes": [
+            {
+                "id": r["id"],
+                "video_id": r["video_id"],
+                "filename": r["filename"],
+                "preview": r["preview"],
+                "char_count": r["char_count"],
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+    }
+
+
+@app.delete("/notes/{note_id}")
+def remove_note(note_id: int):
+    if not db.delete_note(note_id):
+        raise HTTPException(status_code=404, detail="Note not found")
+    return {"deleted": True, "id": note_id}
 
 
 @app.post("/quiz")

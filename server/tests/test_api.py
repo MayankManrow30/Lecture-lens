@@ -58,7 +58,10 @@ class TestLectureLensAPI(unittest.TestCase):
 
         d = client.get("/dashboard")
         self.assertEqual(d.status_code, 200)
-        self.assertIn("LectureLens 2.0", d.text)
+        self.assertIn("LectureLens", d.text)
+        self.assertIn("PIXEL TITANS", d.text)
+        self.assertNotIn("AI Provider Status", d.text)
+        self.assertNotIn("Extension Sync", d.text)
 
     def test_02_bad_ai_output_does_not_crash(self):
         # Verify safe_parse_json handles junk gracefully
@@ -116,7 +119,7 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertEqual(r_off.status_code, 200)
         self.assertFalse(r_off.json()["covered"])
         self.assertEqual(r_off.json()["timestamps"], [])
-        self.assertIn("does not cover", r_off.json()["answer"].lower())
+        self.assertIn("not cover", r_off.json()["answer"].lower())
 
     def test_05_quiz_and_mistake_replay(self):
         topics = client.get("/lectures/test-newton-01").json()["topics"]
@@ -235,10 +238,45 @@ class TestLectureLensAPI(unittest.TestCase):
         inst = client.get("/install")
         self.assertEqual(inst.status_code, 200)
         self.assertIn("/download/extension", inst.text)
+        self.assertIn("PIXEL TITANS", inst.text)
+        self.assertIn("Mayank Manrow", inst.text)
 
         zp = client.get("/download/extension")
         self.assertEqual(zp.status_code, 200)
         self.assertIn("application/zip", zp.headers.get("content-type", ""))
+
+    def test_10_notes_upload_and_tutor_integration(self):
+        saved = client.post(
+            "/notes",
+            json={
+                "device_id": "dev-notes",
+                "video_id": "test-newton-01",
+                "filename": "class-notes.txt",
+                "content": "Planck constant is approximately 6.626e-34 joule seconds.",
+            },
+        )
+        self.assertEqual(saved.status_code, 200)
+        nid = saved.json()["note"]["id"]
+
+        listed = client.get("/notes?device_id=dev-notes&video_id=test-newton-01")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.json()["notes"]), 1)
+
+        ask_notes = client.post(
+            "/ask",
+            json={
+                "video_id": "test-newton-01",
+                "device_id": "dev-notes",
+                "question": "What is Planck constant?",
+                "language": "English",
+            },
+        )
+        self.assertEqual(ask_notes.status_code, 200)
+        self.assertTrue(ask_notes.json()["covered"])
+        self.assertTrue(ask_notes.json().get("from_notes"))
+
+        deleted = client.delete(f"/notes/{nid}")
+        self.assertEqual(deleted.status_code, 200)
 
 
 if __name__ == "__main__":

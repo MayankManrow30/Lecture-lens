@@ -85,6 +85,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           sendResponse({ ok: true, data });
           break;
         }
+        case "LL_UPLOAD_NOTE": {
+          const { serverUrl, deviceId } = await getConfig();
+          const binary = atob(message.contentBase64 || "");
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: message.mimeType || "application/octet-stream" });
+          const fd = new FormData();
+          fd.append("file", blob, message.filename || "notes.txt");
+          fd.append("device_id", deviceId);
+          fd.append("video_id", message.videoId || "");
+          const resp = await fetch(`${serverUrl}/notes/upload`, { method: "POST", body: fd });
+          const txt = await resp.text();
+          let data = {};
+          try { data = txt ? JSON.parse(txt) : {}; } catch { data = { detail: txt }; }
+          if (!resp.ok) throw new Error(data?.detail || `Upload failed (${resp.status})`);
+          sendResponse({ ok: true, data });
+          break;
+        }
         case "LL_HEALTH": {
           const data = await apiRequest({ path: "/health", method: "GET" });
           const cfg = await getConfig();

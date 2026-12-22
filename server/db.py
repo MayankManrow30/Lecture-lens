@@ -120,10 +120,20 @@ def init_db(db_path: str | None = None) -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                video_id TEXT NOT NULL DEFAULT '',
+                filename TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_topics_video ON topics(video_id);
             CREATE INDEX IF NOT EXISTS idx_quizzes_topic ON quizzes(topic_id);
             CREATE INDEX IF NOT EXISTS idx_marks_device_video ON marks(device_id, video_id);
             CREATE INDEX IF NOT EXISTS idx_marks_kind ON marks(kind);
+            CREATE INDEX IF NOT EXISTS idx_notes_device_video ON notes(device_id, video_id);
             """
         )
 
@@ -596,3 +606,66 @@ def set_cache(cache_key: str, data: dict[str, Any], source: str, db_path: str | 
             """,
             (cache_key, json.dumps(data), source, _utc_now()),
         )
+
+
+def save_note(
+    device_id: str,
+    filename: str,
+    content: str,
+    video_id: str = "",
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    now = _utc_now()
+    clean_name = filename.strip()[:160] or "Study Notes"
+    clean_content = content.strip()[:50000]
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            "INSERT INTO notes (device_id, video_id, filename, content, created_at) VALUES (?, ?, ?, ?, ?)",
+            (device_id, video_id, clean_name, clean_content, now),
+        )
+        return {
+            "id": cur.lastrowid,
+            "device_id": device_id,
+            "video_id": video_id,
+            "filename": clean_name,
+            "preview": clean_content[:180],
+            "char_count": len(clean_content),
+            "created_at": now,
+        }
+
+
+def get_notes(
+    device_id: str | None = None,
+    video_id: str | None = None,
+    db_path: str | None = None,
+) -> list[dict[str, Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+    if device_id:
+        clauses.append("device_id = ?")
+        params.append(device_id)
+    if video_id is not None and video_id != "":
+        clauses.append("(video_id = ? OR video_id = '')")
+        params.append(video_id)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with connect(db_path) as conn:
+        rows = conn.execute(f"SELECT * FROM notes {where} ORDER BY created_at DESC", params).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "device_id": r["device_id"],
+                "video_id": r["video_id"],
+                "filename": r["filename"],
+                "content": r["content"],
+                "preview": (r["content"] or "")[:180],
+                "char_count": len(r["content"] or ""),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+
+def delete_note(note_id: int, db_path: str | None = None) -> bool:
+    with connect(db_path) as conn:
+        cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        return cur.rowcount > 0

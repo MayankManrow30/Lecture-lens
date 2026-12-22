@@ -34,6 +34,9 @@
     quizByTopic: {},
     finalQuiz: null, // { open, loading, error, questions, answers }
     chat: [],
+    notes: [],
+    uploadingNote: false,
+    showNotePaste: false,
     stuckDetectorEnabled: true,
     stuckBucketShown: new Set(),
     rewindBuckets: {},
@@ -679,12 +682,14 @@
     }
 
     try {
-      const [planRes, marksRes] = await Promise.all([
+      const [planRes, marksRes, notesRes] = await Promise.all([
         api(`/plan?device_id=${encodeURIComponent(state.deviceId)}`).catch(() => null),
         api(`/marks?device_id=${encodeURIComponent(state.deviceId)}&video_id=${encodeURIComponent(vid)}`).catch(() => null),
+        api(`/notes?device_id=${encodeURIComponent(state.deviceId)}&video_id=${encodeURIComponent(vid)}`).catch(() => null),
       ]);
       if (planRes?.profile) state.profile = planRes.profile;
       if (marksRes?.marks) state.marks = marksRes.marks;
+      if (notesRes?.notes) state.notes = notesRes.notes;
 
       // Prompt user on screen for exam date if not set yet for this device!
       if (!state.profile.date && !state.examPromptSkippedForVideo.has(vid)) {
@@ -1567,7 +1572,7 @@
         state.chat.push({ role: "user", text: q });
         renderSidebar();
         try {
-          const res = await api("/ask", "POST", { video_id: state.videoId, question: q, language: state.profile.language || "English" });
+          const res = await api("/ask", "POST", { video_id: state.videoId, question: q, language: state.profile.language || "English", device_id: state.deviceId });
           state.chat.push({ role: "bot", text: res.answer, timestamps: res.timestamps || [] });
         } catch (err) {
           state.chat.push({ role: "bot", text: `Error: ${err.message}`, timestamps: [] });
@@ -1578,6 +1583,111 @@
     qInp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") askBtn.click(); });
     chatCard.appendChild(el("div", { class: "ll-row" }, [qInp, askBtn]));
     wrap.appendChild(chatCard);
+
+    // Upload Your Own Notes / Study Material (under Ask)
+    const fileInp = el("input", { type: "file", accept: ".pdf,.txt,.md,text/plain,application/pdf" });
+    fileInp.addEventListener("change", async () => {
+      const file = fileInp.files?.[0];
+      if (!file) return;
+      state.uploadingNote = true;
+      renderSidebar();
+      try {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        const contentBase64 = btoa(binary);
+        const res = await sendBg({
+          type: "LL_UPLOAD_NOTE",
+          filename: file.name,
+          mimeType: file.type || "application/octet-stream",
+          contentBase64,
+          videoId: state.videoId,
+        });
+        if (!res?.ok) throw new Error(res?.error || "Upload failed");
+        state.notes.unshift(res.data.note);
+        showToast(`Uploaded ${file.name}`);
+      } catch (err) {
+        showToast(`Upload error: ${err.message}`);
+      } finally {
+        state.uploadingNote = false;
+        renderSidebar();
+      }
+    });
+
+    const notesCard = el("div", { class: "ll-card ll-stack" }, [
+      el("div", { class: "ll-row-between" }, [
+        el("h3", { text: `My Notes / Material (${state.notes.length})` }),
+        el("button", {
+          class: "ll-btn ll-btn-sm",
+          type: "button",
+          text: state.showNotePaste ? "Close" : "Paste notes",
+          onclick: () => { state.showNotePaste = !state.showNotePaste; renderSidebar(); },
+        }),
+      ]),
+      el("p", { class: "ll-muted", text: "Upload your own PDF, TXT, or MD notes so the tutor can answer from them too." }),
+      el("label", { class: "ll-file-label" }, [
+        fileInp,
+        el("span", { text: state.uploadingNote ? "Uploading…" : "＋ Upload PDF / TXT / MD" }),
+      ]),
+    ]);
+
+    if (state.showNotePaste) {
+      const nameInp = el("input", { class: "ll-input", type: "text", placeholder: "Note title (e.g. Class Summary)" });
+      const textTa = el("textarea", { class: "ll-textarea", placeholder: "Paste your own notes, formulas, or syllabus points…" });
+      notesCard.appendChild(nameInp);
+      notesCard.appendChild(textTa);
+      notesCard.appendChild(
+        el("button", {
+          class: "ll-btn ll-btn-primary ll-btn-sm",
+          type: "button",
+          text: "Save Notes",
+          onclick: async () => {
+            if (!textTa.value.trim()) return;
+            try {
+              const res = await api("/notes", "POST", {
+                device_id: state.deviceId,
+                video_id: state.videoId,
+                filename: nameInp.value.trim() || "Pasted Notes",
+                content: textTa.value.trim(),
+              });
+              state.notes.unshift(res.note);
+              state.showNotePaste = false;
+              showToast("Notes saved for Lecture Tutor!");
+              renderSidebar();
+            } catch (err) {
+              showToast(err.message);
+            }
+          },
+        })
+      );
+    }
+
+    if (state.notes.length) {
+      for (const n of state.notes.slice(0, 6)) {
+        notesCard.appendChild(
+          el("div", { class: "ll-note-item" }, [
+            el("span", { text: `📄 ${n.filename}` }),
+            el("button", {
+              class: "ll-icon-btn",
+              type: "button",
+              title: "Remove note",
+              text: "×",
+              onclick: async () => {
+                try {
+                  await api(`/notes/${n.id}`, "DELETE");
+                  state.notes = state.notes.filter((x) => x.id !== n.id);
+                  renderSidebar();
+                } catch (err) {
+                  showToast(err.message);
+                }
+              },
+            }),
+          ])
+        );
+      }
+    }
+    wrap.appendChild(notesCard);
 
     // My Words
     const wordsInp = el("input", { class: "ll-input", type: "text", placeholder: "Second teacher's terms (comma-separated)…" });
@@ -1786,7 +1896,7 @@
 
     const header = el("div", { class: "ll-header" }, [
       el("div", { class: "ll-header-top" }, [
-        el("div", { class: "ll-brand", text: "LectureLens 2.1" }),
+        el("div", { class: "ll-brand", text: "LectureLens 2.2" }),
         el("div", { class: "ll-row" }, [
           el("button", { class: "ll-icon-btn", type: "button", title: "Open Student Dashboard", text: "Dashboard ↗", onclick: () => sendBg({ type: "LL_OPEN_DASHBOARD" }) }),
           el("button", {
@@ -1813,9 +1923,15 @@
           }),
         ]),
       ]),
-      el("div", { class: "ll-plan-banner", style: { cursor: "pointer" }, title: "Click to change exam date", onclick: () => { state.showExamPromptModal = true; renderModals(); } }, [
-        el("span", { text: planText }),
-        el("span", { style: { fontSize: "11px" }, text: "Edit" }),
+      el("div", { class: "ll-plan-row" }, [
+        el("div", { class: "ll-plan-banner", style: { cursor: "pointer", flex: "1" }, title: "Click to change exam date", onclick: () => { state.showExamPromptModal = true; renderModals(); } }, [
+          el("span", { text: planText }),
+          el("span", { style: { fontSize: "11px" }, text: "Edit" }),
+        ]),
+        el("div", { class: "ll-pt-credit" }, [
+          el("strong", { text: "PIXEL TITANS" }),
+          el("span", { text: "built by Mayank Manrow" }),
+        ]),
       ]),
       el("div", { class: "ll-header-controls" }, [
         el("button", {

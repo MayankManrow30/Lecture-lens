@@ -136,12 +136,7 @@ function selectTab(tabId) {
 // Render Functions
 // ---------------------------------------------------------------------------
 function renderOverview(data) {
-  const { stats, exam, weak_topics, recent_marks, ai } = data;
-
-  const pill = document.getElementById("ai-status-pill");
-  const mode = ai?.active_mode || "ready";
-  pill.textContent = mode === "gemini" ? "Gemini Connected" : mode === "groq" ? "Groq Backup Active" : "Offline Fallback Mode";
-  pill.className = `pill ${mode === "offline-fallback" ? "pill-neutral" : "pill-teal"}`;
+  const { stats, exam, weak_topics, recent_marks } = data;
 
   // KPIs
   const days = exam?.days_left;
@@ -226,13 +221,6 @@ function renderOverview(data) {
       );
     }
   }
-
-  // Settings AI info
-  const aiInfo = document.getElementById("settings-ai-info");
-  aiInfo.textContent = "";
-  aiInfo.appendChild(el("div", { class: "list-item" }, [el("span", { text: "Active Mode" }), el("strong", { text: ai?.active_mode || "offline-fallback" })]));
-  aiInfo.appendChild(el("div", { class: "list-item" }, [el("span", { text: "Gemini Key" }), el("strong", { text: ai?.gemini_configured ? `Configured (${ai.gemini_model})` : "Not set" })]));
-  aiInfo.appendChild(el("div", { class: "list-item" }, [el("span", { text: "Groq Backup Key" }), el("strong", { text: ai?.groq_configured ? `Configured (${ai.groq_model})` : "Not set" })]));
 
   // Populate planner form with saved profile
   if (exam) {
@@ -393,10 +381,7 @@ async function loadAll() {
     renderLecturesTable(summary.lectures || []);
     await loadMarks();
   } catch (err) {
-    const pill = document.getElementById("ai-status-pill");
-    pill.textContent = "Server Offline";
-    pill.className = "pill pill-error";
-    showError(`Could not reach FastAPI server at ${API_BASE}: ${err.message}`);
+    showError(`Could not reach the LectureLens server: ${err.message}`);
   }
 }
 
@@ -453,8 +438,6 @@ function init() {
       state.deviceId = localStorage.getItem("ll-device-id") || "default-device";
     } catch {}
   }
-  document.getElementById("set-device-id").value = state.deviceId;
-
   syncThemePickerUI();
 
   // Tabs
@@ -596,15 +579,6 @@ function init() {
     } catch (err) {
       toast(err.message);
     }
-  });
-
-  // Save Device ID
-  document.getElementById("btn-save-device").addEventListener("click", async () => {
-    const val = document.getElementById("set-device-id").value.trim() || "default-device";
-    state.deviceId = val;
-    try { localStorage.setItem("ll-device-id", val); } catch {}
-    toast(`Synced to Device ID: ${val}`);
-    await loadAll();
   });
 
   loadAll();

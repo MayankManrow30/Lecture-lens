@@ -362,15 +362,18 @@ def answer_doubt(
     transcript: list[dict[str, Any]],
     language: str = "English",
     title: str = "",
+    notes_text: str = "",
 ) -> tuple[dict[str, Any], str]:
     lang_label = "Hinglish" if language.lower().startswith("hing") else "Simple English"
+    notes_block = f"\n\nStudent uploaded notes/material:\n{notes_text[:10000]}" if notes_text.strip() else ""
     prompt = (
         load_prompt("tutor", language=lang_label)
-        + f"\n\nLecture title: {title}\nStudent question: {question}\n\nTranscript:\n{format_transcript(transcript)}"
+        + f"\n\nLecture title: {title}\nStudent question: {question}\n\nTranscript:\n{format_transcript(transcript)}{notes_block}"
     )
 
     def _validate(data: dict[str, Any]) -> dict[str, Any]:
         covered = bool(data.get("covered", False))
+        from_notes = bool(data.get("from_notes", False))
         ts_list = []
         for t in (data.get("timestamps") or []):
             if isinstance(t, dict) and "second" in t:
@@ -378,11 +381,12 @@ def answer_doubt(
                     ts_list.append({"second": max(0, int(float(t["second"]))), "label": str(t.get("label", "Jump to part"))[:80]})
                 except Exception:
                     continue
-        if covered and not ts_list:
+        if covered and not ts_list and not from_notes:
             covered = False
         return {
             "answer": str(data.get("answer", "This lecture does not cover that topic.")).strip(),
             "covered": covered,
+            "from_notes": from_notes,
             "timestamps": ts_list[:4],
             "language": lang_label,
         }
@@ -397,13 +401,30 @@ def answer_doubt(
             if overlap > 0:
                 scored.append((overlap, int(float(seg.get("start", 0))), txt))
         scored.sort(key=lambda x: (-x[0], x[1]))
+        if not scored and notes_text.strip():
+            note_lines = [ln.strip() for ln in notes_text.splitlines() if ln.strip()]
+            note_hits = []
+            for ln in note_lines:
+                ov = len(q_kw & _keywords(ln))
+                if ov > 0:
+                    note_hits.append((ov, ln))
+            note_hits.sort(key=lambda x: -x[0])
+            if note_hits:
+                excerpt = " ".join(x[1] for x in note_hits[:2])[:280]
+                return {
+                    "answer": f"From your uploaded notes: \"{excerpt}\"",
+                    "covered": True,
+                    "from_notes": True,
+                    "timestamps": [],
+                    "language": lang_label,
+                }
         if not scored:
             msg = (
-                "Is lecture ke transcript mein yeh topic cover nahi hua hai. Kripya lecture se related sawal poochein."
+                "Is lecture ke transcript ya uploaded notes mein yeh topic cover nahi hua hai. Kripya relevant sawal poochein."
                 if lang_label == "Hinglish"
-                else "This lecture does not cover that question based on its transcript."
+                else "This lecture (and your uploaded notes) do not cover that question."
             )
-            return {"answer": msg, "covered": False, "timestamps": [], "language": lang_label}
+            return {"answer": msg, "covered": False, "from_notes": False, "timestamps": [], "language": lang_label}
         best = scored[:2]
         snippet = " ".join(s[2] for s in best)[:260]
         if lang_label == "Hinglish":
@@ -413,6 +434,7 @@ def answer_doubt(
         return {
             "answer": answer,
             "covered": True,
+            "from_notes": False,
             "timestamps": [{"second": s[1], "label": s[2][:55]} for s in best],
             "language": lang_label,
         }
