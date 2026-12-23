@@ -923,7 +923,14 @@ function initProHub() {
   document.getElementById("btn-billing-checkout")?.addEventListener("click", async () => {
     try {
       const res = await authApi("/billing/checkout", "POST");
-      if (res.action === "redirect" && res.url) {
+      if (res.action === "upi") {
+        const box = document.getElementById("upi-box");
+        document.getElementById("upi-price").textContent = `₹${res.price_inr}`;
+        document.getElementById("upi-id-text").textContent = res.upi_id;
+        document.getElementById("upi-pay-link").href = res.upi_uri;
+        box.hidden = false;
+        toast("Pay via UPI and submit your UTR ID below.");
+      } else if (res.action === "redirect" && res.url) {
         window.open(res.url, "_blank", "noopener");
       } else if (res.action === "beta_unlocked") {
         renderAuthState(res.user, res.billing);
@@ -931,6 +938,20 @@ function initProHub() {
       } else {
         toast("Payment gateway configured — ready for Razorpay checkout SDK.");
       }
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("btn-copy-upi")?.addEventListener("click", () => {
+    const id = document.getElementById("upi-id-text")?.textContent || "";
+    if (id) { navigator.clipboard?.writeText(id); toast("UPI ID copied"); }
+  });
+  document.getElementById("upi-utr-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const utr = document.getElementById("upi-utr-input").value.trim();
+    if (!utr) return;
+    try {
+      const res = await authApi("/billing/upi-submit", "POST", { utr });
+      document.getElementById("upi-status-msg").textContent = res.message;
+      toast("UTR submitted for verification!");
     } catch (err) { toast(err.message); }
   });
   document.getElementById("confusion-optin-toggle")?.addEventListener("change", async (e) => {

@@ -483,6 +483,18 @@ class TestLectureLensAPI(unittest.TestCase):
         hm2 = client.get("/confusion/test-newton-01").json()
         self.assertEqual(hm2["total_signals"], 0)
 
+    def test_17_upi_billing_flow(self):
+        tok = client.post("/auth/login", json={"email": "student@pec.edu.in", "password": "strongpassword123"}).json()["token"]
+        with mock.patch.dict(os.environ, {"UPI_ID": "pixeltitans@upi", "UPI_NAME": "PIXEL TITANS", "PRO_PRICE_INR": "99"}):
+            cfg = client.get("/billing/config").json()
+            self.assertEqual(cfg["mode"], "upi")
+            self.assertIn("upi://pay?pa=pixeltitans%40upi", cfg["upi_uri"])
+            co = client.post("/billing/checkout", headers={"Authorization": f"Bearer {tok}"}).json()
+            self.assertEqual(co["action"], "upi")
+            sub = client.post("/billing/upi-submit", headers={"Authorization": f"Bearer {tok}"}, json={"utr": "123456789012"}).json()
+            self.assertEqual(sub["status"], "pending_verification")
+            self.assertIn("upi-pending:123456789012", sub["user"]["payment_ref"])
+
 
 if __name__ == "__main__":
     unittest.main()

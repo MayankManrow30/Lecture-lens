@@ -169,6 +169,10 @@ class RazorpayVerifyIn(BaseModel):
     razorpay_signature: str
 
 
+class UpiSubmitIn(BaseModel):
+    utr: str = Field(..., min_length=6, max_length=40)
+
+
 class PackItemIn(BaseModel):
     topic: str
     url: str = ""
@@ -1369,18 +1373,31 @@ def _require_user(authorization: str | None) -> dict[str, Any]:
 
 
 def _billing_status() -> dict[str, Any]:
+    from urllib.parse import quote
+
     rzp_id = os.getenv("RAZORPAY_KEY_ID", "").strip()
     rzp_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
     pay_link = os.getenv("PAYMENT_LINK_URL", "").strip()
+    upi_id = os.getenv("UPI_ID", "").strip()
+    upi_name = os.getenv("UPI_NAME", "LectureLens PIXEL TITANS").strip()
     price_inr = int(os.getenv("PRO_PRICE_INR", "99") or "99")
-    live = bool((rzp_id and rzp_secret) or pay_link)
+    upi_uri = (
+        f"upi://pay?pa={quote(upi_id)}&pn={quote(upi_name)}&am={price_inr}&cu=INR&tn={quote('LectureLens Pro')}"
+        if upi_id
+        else ""
+    )
+    live = bool((rzp_id and rzp_secret) or pay_link or upi_id)
+    mode = "upi" if upi_id else ("live" if live else "free-beta-preview")
     return {
         "payments_configured": live,
-        "mode": "live" if live else "free-beta-preview",
+        "mode": mode,
         "price_inr": price_inr,
         "currency": "INR",
         "razorpay_key_id": rzp_id,
         "payment_link_url": pay_link,
+        "upi_id": upi_id,
+        "upi_name": upi_name,
+        "upi_uri": upi_uri,
     }
 
 
@@ -1424,6 +1441,15 @@ def billing_config():
 def billing_checkout(authorization: str | None = Header(default=None)):
     user = _require_user(authorization)
     status = _billing_status()
+    if status["upi_id"]:
+        return {
+            "action": "upi",
+            "upi_id": status["upi_id"],
+            "upi_name": status["upi_name"],
+            "upi_uri": status["upi_uri"],
+            "price_inr": status["price_inr"],
+            "billing": status,
+        }
     if status["payment_link_url"]:
         return {"action": "redirect", "url": status["payment_link_url"], "billing": status}
     if status["payments_configured"] and status["razorpay_key_id"]:
@@ -1441,6 +1467,20 @@ def billing_checkout(authorization: str | None = Header(default=None)):
         "message": "Payments aren't live yet — Pro preview unlocked free for your account!",
         "user": updated,
         "billing": status,
+    }
+
+
+@app.post("/billing/upi-submit")
+def billing_upi_submit(payload: UpiSubmitIn, authorization: str | None = Header(default=None)):
+    """Record a student's UPI UTR/transaction reference for manual verification."""
+    user = _require_user(authorization)
+    clean_utr = payload.utr.strip()
+    updated = db.set_user_plan(user["id"], "free", payment_ref=f"upi-pending:{clean_utr}")
+    return {
+        "submitted": True,
+        "status": "pending_verification",
+        "message": "UTR submitted! Your Pro access will activate once the payment is verified.",
+        "user": updated,
     }
 
 

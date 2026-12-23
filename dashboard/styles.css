@@ -312,14 +312,16 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-w
 .pro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .pro-span-2 { grid-column: 1 / -1; }
 .pro-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.optin-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.optin-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; flex: none; }
+.optin-toggle input[type="checkbox"], .mock-opt input[type="radio"] { width: auto; flex: none; margin: 0; accent-color: #34d399; }
 .confusion-chart { display: flex; align-items: flex-end; gap: 6px; min-height: 92px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); overflow-x: auto; }
 .conf-bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 38px; flex: 1; }
 .conf-bar { width: 100%; max-width: 34px; min-height: 8px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #f59e0b, #ef4444); transition: height 0.35s ease; }
 .conf-lbl { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); }
 .mock-box { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: rgba(255,255,255,0.02); }
+.mock-box .row-between { gap: 12px; flex-wrap: wrap; }
 .mock-q { border: 1px solid var(--border); border-radius: 10px; padding: 11px; display: flex; flex-direction: column; gap: 7px; }
-.mock-opt { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.mock-opt { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 9px; font-size: 13px; cursor: pointer; padding: 3px 0; }
 .packs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .pack-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.02); }
 .pack-badge { font-family: var(--font-mono); font-size: 10px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }

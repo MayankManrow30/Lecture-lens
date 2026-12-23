@@ -369,6 +369,22 @@
               <button type="button" id="btn-auth-logout" class="btn btn-ghost btn-sm">Sign Out</button>
             </div>
           </div>
+          <div id="upi-box" class="mock-box" hidden>
+            <div class="row-between">
+              <strong id="upi-title">Pay via UPI</strong>
+              <span id="upi-price" class="ts-link">₹99</span>
+            </div>
+            <div class="muted" style="font-size:12px">UPI ID: <code id="upi-id-text"></code></div>
+            <div class="row">
+              <a id="upi-pay-link" class="btn btn-white btn-sm" href="#">Open UPI App</a>
+              <button type="button" id="btn-copy-upi" class="btn btn-ghost btn-sm">Copy UPI ID</button>
+            </div>
+            <form id="upi-utr-form" class="row">
+              <input id="upi-utr-input" class="input" type="text" required minlength="6" placeholder="Enter 12-digit UTR / Ref ID after paying">
+              <button type="submit" class="btn btn-white btn-sm">Submit UTR</button>
+            </form>
+            <div id="upi-status-msg" class="muted" style="font-size:12px"></div>
+          </div>
         </article>
 
         <!-- 2. Batch Confusion Map (Anonymous Opt-In) -->
