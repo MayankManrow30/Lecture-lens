@@ -1637,6 +1637,24 @@ def night_before_rescue_mock(payload: RescueMockIn):
 
 
 # ---------------------------------------------------------------------------
+# Update 4: Anonymous Opt-In Batch Confusion Map
+# ---------------------------------------------------------------------------
+@app.get("/confusion/opt-in")
+def confusion_opt_in_status(device_id: str = "default-device"):
+    return {"device_id": device_id, "opt_in": db.get_confusion_opt_in(device_id)}
+
+
+@app.post("/confusion/opt-in")
+def confusion_opt_in_update(payload: ConfusionOptIn):
+    return db.set_confusion_opt_in(payload.device_id, payload.opt_in)
+
+
+@app.get("/confusion/{video_id}")
+def confusion_heatmap(video_id: str, bucket_seconds: int = Query(30, ge=10, le=120)):
+    return db.get_confusion_heatmap(video_id, bucket_seconds=bucket_seconds)
+
+
+# ---------------------------------------------------------------------------
 # Student Dashboard Summary Endpoint
 # ---------------------------------------------------------------------------
 @app.get("/dashboard/summary")

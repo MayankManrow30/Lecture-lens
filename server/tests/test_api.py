@@ -464,6 +464,25 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertGreaterEqual(mk.json()["duration_minutes"], 5)
         self.assertIn("video_id", mk.json()["questions"][0])
 
+    def test_16_batch_confusion_map_opt_in_privacy(self):
+        # Default is opted out -> dev-test marks not counted yet
+        st0 = client.get("/confusion/opt-in?device_id=dev-test").json()
+        self.assertFalse(st0["opt_in"])
+        hm0 = client.get("/confusion/test-newton-01").json()
+        self.assertEqual(hm0["total_signals"], 0)
+
+        # Opt in -> marks aggregated anonymously (no device_id leaked!)
+        client.post("/confusion/opt-in", json={"device_id": "dev-test", "opt_in": True})
+        hm1 = client.get("/confusion/test-newton-01").json()
+        self.assertTrue(hm1["anonymous"])
+        self.assertGreaterEqual(hm1["total_signals"], 2)
+        self.assertNotIn("dev-test", str(hm1))
+
+        # Opt back out -> immediately excluded
+        client.post("/confusion/opt-in", json={"device_id": "dev-test", "opt_in": False})
+        hm2 = client.get("/confusion/test-newton-01").json()
+        self.assertEqual(hm2["total_signals"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
