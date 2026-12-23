@@ -29,4 +29,6 @@ The Chrome extension never holds AI API keys. If the operator of the LectureLens
 You can delete any saved lecture or study mark directly from the Student Dashboard (`My Lectures` → `Delete`, or `Revise & Weak Spots` → `Resolve`), or clear the extension's local storage by removing the extension in `chrome://extensions`.
 
 ## Contact
-Replace this line with your support email or GitHub Issues link before publishing publicly.
+- **GitHub:** https://github.com/MayankManrow30
+- **LinkedIn:** *(paste your LinkedIn URL here)*
+- **Team:** PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)

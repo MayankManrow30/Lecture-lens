@@ -504,14 +504,13 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
   <h1>Every <span id="mini" title="Shuffle the shelf"><span id="miniIn"><span class="mf a"></span><span class="mf b"></span></span></span> Feature.<br>One Study Shelf.</h1>
   <p id="sub">Spin the shelf or click any book to explore what LectureLens does inside YouTube — free, fast, and connected to your Student Dashboard.</p>
   <div class="cta-row">
-    <a class="cta-btn cta-teal" href="/download/extension">⬇ Chrome / Edge (.zip)</a>
-    <a class="cta-btn cta-dark" href="/dashboard">Open Student Dashboard →</a>
+    <a class="cta-btn cta-teal" id="edgeInstallBtn" href="/download/extension">⚡ Edge Direct / Install</a>
+    <a class="cta-btn cta-dark" id="firefoxInstallBtn" href="/download/firefox">🦊 Firefox Install</a>
   </div>
-  <div class="browser-row" aria-label="Download for other browsers">
-    <a class="br-pill" href="/download/extension">Chrome</a>
-    <a class="br-pill" href="/download/extension">Edge (Free)</a>
-    <a class="br-pill" href="/download/firefox">Firefox (Free)</a>
+  <div class="browser-row" aria-label="Other install options">
+    <a class="br-pill" href="/download/extension">Chrome (.zip)</a>
     <a class="br-pill" href="/download/safari">Mac / Safari</a>
+    <a class="br-pill" href="/dashboard">Student Dashboard →</a>
   </div>
   <div id="chips"></div>
 </div>
@@ -1048,6 +1047,21 @@ function toast(s) { $('#toast').textContent = s; $('#toast').classList.add('on')
 /* Boot */
 startIntro();
 requestAnimationFrame(t => { last = t; loop(t); });
+
+/* Upgrade Edge & Firefox buttons to 1-click store URLs once configured */
+fetch('/config/stores').then(r => r.ok ? r.json() : null).then(cfg => {
+  if (!cfg) return;
+  if (cfg.edge_url) {
+    const eb = $('#edgeInstallBtn');
+    eb.href = cfg.edge_url; eb.target = '_blank'; eb.rel = 'noopener';
+    eb.textContent = '⚡ Install on Edge ↗';
+  }
+  if (cfg.firefox_url) {
+    const fb = $('#firefoxInstallBtn');
+    fb.href = cfg.firefox_url; fb.target = '_blank'; fb.rel = 'noopener';
+    fb.textContent = '🦊 Install on Firefox ↗';
+  }
+}).catch(() => {});
 </script>
 </body>
 </html>

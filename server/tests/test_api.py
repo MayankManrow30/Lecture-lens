@@ -319,6 +319,51 @@ class TestLectureLensAPI(unittest.TestCase):
         t2 = client.post("/teachback", json={"topic_id": tid, "explanation": "Inertia resists any change."}).json()
         self.assertTrue(t2.get("cached"))
 
+    def test_12_store_config_privacy_and_minified_bundle(self):
+        import io, zipfile
+
+        cfg = client.get("/config/stores")
+        self.assertEqual(cfg.status_code, 200)
+        cfg_json = cfg.json()
+        for key in ("edge_url", "firefox_url", "github_url", "linkedin_url"):
+            self.assertIn(key, cfg_json)
+        self.assertIn("github.com/MayankManrow30", cfg_json["github_url"])
+
+        with mock.patch.dict(os.environ, {"LINKEDIN_URL": "https://www.linkedin.com/in/example-profile"}):
+            priv = client.get("/privacy")
+            self.assertEqual(priv.status_code, 200)
+            self.assertIn("Contact the Creator", priv.text)
+            self.assertIn("GitHub", priv.text)
+            self.assertIn("https://www.linkedin.com/in/example-profile", priv.text)
+            for member in ("Mayank Manrow", "Krish Bansal", "Hajot Singh", "Japsimran"):
+                self.assertIn(member, priv.text)
+
+        raw_content_js = (SERVER_DIR.parent / "extension" / "content.js").read_bytes()
+
+        # Verify Chrome/Edge ZIP streams minified content from dist-extension/
+        zp = client.get("/download/extension")
+        self.assertEqual(zp.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(zp.content)) as z:
+            min_js = z.read("content.js")
+            self.assertLess(len(min_js), len(raw_content_js))
+            self.assertNotIn(b"/*", min_js)
+
+        # Verify Firefox ZIP also uses minified content
+        fz = client.get("/download/firefox")
+        self.assertEqual(fz.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(fz.content)) as z:
+            fmin_js = z.read("content.js")
+            self.assertLess(len(fmin_js), len(raw_content_js))
+            self.assertNotIn(b"/*", fmin_js)
+
+        # Verify Safari/Mac ZIP also uses minified content
+        sz = client.get("/download/safari")
+        self.assertEqual(sz.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(sz.content)) as z:
+            smin_js = z.read("extension/content.js")
+            self.assertLess(len(smin_js), len(raw_content_js))
+            self.assertNotIn(b"/*", smin_js)
+
 
 if __name__ == "__main__":
     unittest.main()

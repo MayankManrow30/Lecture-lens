@@ -213,14 +213,33 @@ def serve_dashboard():
     return FileResponse(str(index))
 
 
+def _get_extension_dir() -> Path:
+    """Prefer the minified/mangled dist-extension/ bundle so downloads hide readable source."""
+    dist_dir = BASE_DIR.parent / "dist-extension"
+    if dist_dir.exists() and (dist_dir / "manifest.json").exists():
+        return dist_dir
+    return BASE_DIR.parent / "extension"
+
+
+@app.get("/config/stores")
+def get_store_links():
+    """Return configured public store & contact links (editable via Railway env vars)."""
+    return {
+        "edge_url": os.getenv("EDGE_STORE_URL", "").strip(),
+        "firefox_url": os.getenv("FIREFOX_STORE_URL", "").strip(),
+        "github_url": os.getenv("GITHUB_URL", "https://github.com/MayankManrow30").strip(),
+        "linkedin_url": os.getenv("LINKEDIN_URL", "").strip(),
+    }
+
+
 @app.get("/download/extension", include_in_schema=False)
 def download_extension():
-    """Dynamically build and stream lecturelens-extension.zip from extension/."""
+    """Dynamically build and stream the protected minified lecturelens-extension.zip."""
     import io
     import zipfile
     from fastapi.responses import StreamingResponse
 
-    ext_dir = BASE_DIR.parent / "extension"
+    ext_dir = _get_extension_dir()
     if not ext_dir.exists():
         raise HTTPException(status_code=404, detail="Extension folder not found")
 
@@ -244,13 +263,13 @@ def download_extension():
 
 @app.get("/download/firefox", include_in_schema=False)
 def download_firefox_extension():
-    """Stream a Firefox-compatible WebExtension ZIP (free $0 install & AMO ready)."""
+    """Stream a protected Firefox-compatible WebExtension ZIP (free $0 install & AMO ready)."""
     import io
     import json
     import zipfile
     from fastapi.responses import StreamingResponse
 
-    ext_dir = BASE_DIR.parent / "extension"
+    ext_dir = _get_extension_dir()
     if not ext_dir.exists():
         raise HTTPException(status_code=404, detail="Extension folder not found")
 
@@ -282,7 +301,7 @@ def download_firefox_extension():
             "1. Unzip this folder.\n"
             "2. Open Firefox and go to: about:debugging#/runtime/this-firefox\n"
             "3. Click 'Load Temporary Add-on...' and select manifest.json inside this folder.\n"
-            "4. For permanent free install: upload this ZIP at https://addons.mozilla.org/developers/ ($0 free!).\n"
+            "4. For permanent 1-click direct install: publish this ZIP free ($0) at https://addons.mozilla.org/developers/\n"
             "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)\n",
         )
     buf.seek(0)
@@ -295,12 +314,12 @@ def download_firefox_extension():
 
 @app.get("/download/safari", include_in_schema=False)
 def download_safari_mac_bundle():
-    """Stream the Mac / Safari converter bundle with free local Xcode instructions."""
+    """Stream the protected Mac / Safari converter bundle with free local Xcode instructions."""
     import io
     import zipfile
     from fastapi.responses import StreamingResponse
 
-    ext_dir = BASE_DIR.parent / "extension"
+    ext_dir = _get_extension_dir()
     if not ext_dir.exists():
         raise HTTPException(status_code=404, detail="Extension folder not found")
 
@@ -348,15 +367,39 @@ def serve_install_page():
 
 @app.get("/privacy", include_in_schema=False)
 def serve_privacy():
-    privacy = BASE_DIR.parent / "PRIVACY.md"
-    if not privacy.exists():
-        raise HTTPException(status_code=404, detail="Privacy policy not found")
     import html as html_lib
-    content = html_lib.escape(privacy.read_text(encoding="utf-8"))
+
+    privacy = BASE_DIR.parent / "PRIVACY.md"
+    raw = privacy.read_text(encoding="utf-8") if privacy.exists() else "LectureLens Privacy Policy"
+    content = html_lib.escape(raw)
+    gh = html_lib.escape(os.getenv("GITHUB_URL", "https://github.com/MayankManrow30").strip())
+    li = os.getenv("LINKEDIN_URL", "").strip()
+    li_html = (
+        f'<a class="btn" href="{html_lib.escape(li)}" target="_blank" rel="noopener">LinkedIn ↗</a>'
+        if li
+        else '<span class="btn muted">LinkedIn (add URL soon)</span>'
+    )
     return HTMLResponse(
-        f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>LectureLens 2.0 Privacy Policy</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;color:#0f172a}}pre{{white-space:pre-wrap;font-family:inherit}}</style>
-</head><body><pre>{content}</pre></body></html>"""
+        f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LectureLens — Privacy Policy &amp; Contact</title>
+<style>
+  :root {{ color-scheme: dark light; }}
+  body {{ font-family: "Inter", system-ui, sans-serif; max-width: 780px; margin: 0 auto; padding: 36px 20px 60px; line-height: 1.65; background: light-dark(#f4f1ea, #0b0b0d); color: light-dark(#141414, #f4f4f5); }}
+  .card {{ background: light-dark(#fff, #141416); border: 1px solid light-dark(rgba(20,20,20,.1), rgba(255,255,255,.1)); border-radius: 14px; padding: 26px; margin-bottom: 18px; }}
+  h1 {{ margin: 0 0 10px; font-size: 24px; letter-spacing: -.02em; }}
+  pre {{ white-space: pre-wrap; font-family: inherit; margin: 0; font-size: 14px; }}
+  .contact-row {{ display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }}
+  .btn {{ display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 8px; border: 1px solid light-dark(rgba(20,20,20,.16), rgba(255,255,255,.16)); text-decoration: none; color: inherit; font-weight: 600; font-size: 13.5px; background: light-dark(#f8f5ee, #1d1d21); }}
+  .btn.muted {{ opacity: .6; }}
+  .back {{ display: inline-block; margin-bottom: 16px; color: inherit; text-decoration: none; opacity: .75; font-size: 13px; }}
+  footer {{ margin-top: 24px; font-size: 12px; opacity: .65; }}
+</style></head><body>
+<a class="back" href="/install">← Back to LectureLens</a>
+<div class="card"><h1>Contact the Creator</h1><p style="margin:0;opacity:.75;">Questions, feedback, or hackathon collaborations — reach out directly:</p>
+<div class="contact-row"><a class="btn" href="{gh}" target="_blank" rel="noopener">GitHub ↗</a>{li_html}</div></div>
+<div class="card"><pre>{content}</pre></div>
+<footer>© 2026 Team PIXEL TITANS · Members: Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran</footer>
+</body></html>"""
     )
 
 
