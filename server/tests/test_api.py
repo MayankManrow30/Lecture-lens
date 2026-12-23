@@ -450,6 +450,20 @@ class TestLectureLensAPI(unittest.TestCase):
         deleted = client.delete(f"/packs/{pid}")
         self.assertEqual(deleted.status_code, 200)
 
+    def test_15_night_before_rescue(self):
+        rp = client.post("/rescue/plan", json={"device_id": "dev-test", "hours_available": 3.0})
+        self.assertEqual(rp.status_code, 200)
+        body = rp.json()
+        self.assertTrue(body["has_lectures"])
+        self.assertGreaterEqual(len(body["blocks"]), 2)
+        self.assertEqual(body["blocks"][-1]["kind"], "mock")
+
+        mk = client.post("/rescue/mock", json={"device_id": "dev-test", "question_count": 4})
+        self.assertEqual(mk.status_code, 200)
+        self.assertGreaterEqual(mk.json()["question_count"], 1)
+        self.assertGreaterEqual(mk.json()["duration_minutes"], 5)
+        self.assertIn("video_id", mk.json()["questions"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

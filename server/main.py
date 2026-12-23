@@ -188,6 +188,23 @@ class PackVerifyIn(BaseModel):
     verified_by: str = Field(..., min_length=2, max_length=80)
 
 
+class RescuePlanIn(BaseModel):
+    device_id: str = "default-device"
+    hours_available: float = Field(4.0, ge=0.5, le=12.0)
+    video_id: str | None = None
+
+
+class RescueMockIn(BaseModel):
+    device_id: str = "default-device"
+    question_count: int = Field(5, ge=3, le=12)
+    video_id: str | None = None
+
+
+class ConfusionOptIn(BaseModel):
+    device_id: str = "default-device"
+    opt_in: bool
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -1475,6 +1492,148 @@ def delete_exam_pack(pack_id: int):
     if not db.delete_pack(pack_id):
         raise HTTPException(status_code=404, detail="Exam pack not found")
     return {"deleted": True, "id": pack_id}
+
+
+# ---------------------------------------------------------------------------
+# Update 4: Night-Before Rescue (Timed Plan + Mock Test)
+# ---------------------------------------------------------------------------
+@app.post("/rescue/plan")
+def night_before_rescue_plan(payload: RescuePlanIn):
+    total_minutes = max(30, int(round(payload.hours_available * 60)))
+    mock_minutes = min(30, max(15, total_minutes // 5))
+    study_budget = max(15, total_minutes - mock_minutes)
+
+    lectures = [db.get_lecture(payload.video_id)] if payload.video_id else db.list_lectures(device_id=payload.device_id)
+    lectures = [l for l in lectures if l]
+    marks = db.get_marks(device_id=payload.device_id)
+
+    candidates: list[dict[str, Any]] = []
+    for lec in lectures:
+        vid = lec["video_id"]
+        topics = db.get_topics(vid)
+        lec_marks = [m for m in marks if m["video_id"] == vid and m["kind"] in ("lost", "wrong", "doubt")]
+        for t in topics:
+            weak_hits = sum(1 for m in lec_marks if t["start"] - 15 <= m["second"] <= t["end"] + 15)
+            score = (5 if t.get("exam_question") else 0) + (3 if t.get("priority") == "high" else 1) + (weak_hits * 4)
+            candidates.append(
+                {
+                    "video_id": vid,
+                    "lecture_title": lec["title"],
+                    "topic_id": t["id"],
+                    "title": t["title"],
+                    "start": t["start"],
+                    "end": t["end"],
+                    "priority": t["priority"],
+                    "exam_question": t.get("exam_question", ""),
+                    "weak_hits": weak_hits,
+                    "score": score,
+                }
+            )
+
+    candidates.sort(key=lambda c: (-c["score"], -c["weak_hits"], c["start"]))
+    selected = candidates[: max(1, min(len(candidates), max(3, study_budget // 15)))]
+
+    blocks: list[dict[str, Any]] = []
+    cursor = 0
+    if selected:
+        total_score = sum(max(1, s["score"]) for s in selected)
+        for idx, s in enumerate(selected):
+            alloc = max(10, int(round(study_budget * (max(1, s["score"]) / total_score))))
+            if idx == len(selected) - 1:
+                alloc = max(5, study_budget - cursor)
+            if cursor >= study_budget:
+                break
+            alloc = min(alloc, study_budget - cursor)
+            blocks.append(
+                {
+                    "kind": "study",
+                    "start_min": cursor,
+                    "end_min": cursor + alloc,
+                    "minutes": alloc,
+                    "video_id": s["video_id"],
+                    "lecture_title": s["lecture_title"],
+                    "topic_id": s["topic_id"],
+                    "title": s["title"],
+                    "timestamp": s["start"],
+                    "reason": "Exam match" if s["exam_question"] else ("Weak spot" if s["weak_hits"] else "High priority"),
+                }
+            )
+            cursor += alloc
+
+    blocks.append(
+        {
+            "kind": "mock",
+            "start_min": cursor,
+            "end_min": cursor + mock_minutes,
+            "minutes": mock_minutes,
+            "video_id": payload.video_id or "",
+            "lecture_title": "Timed Mock Test",
+            "topic_id": None,
+            "title": "Run Night-Before Timed Mock Test",
+            "timestamp": 0,
+            "reason": "Test retention & fix last mistakes",
+        }
+    )
+
+    return {
+        "hours_available": payload.hours_available,
+        "total_minutes": cursor + mock_minutes,
+        "study_minutes": cursor,
+        "mock_minutes": mock_minutes,
+        "blocks": blocks,
+        "has_lectures": bool(selected),
+    }
+
+
+@app.post("/rescue/mock")
+def night_before_rescue_mock(payload: RescueMockIn):
+    lectures = [db.get_lecture(payload.video_id)] if payload.video_id else db.list_lectures(device_id=payload.device_id)
+    lectures = [l for l in lectures if l]
+    if not lectures:
+        raise HTTPException(status_code=404, detail="Open at least one YouTube lecture first to generate a mock test.")
+
+    marks = db.get_marks(device_id=payload.device_id)
+    topic_pool: list[tuple[dict[str, Any], dict[str, Any], int]] = []
+    for lec in lectures:
+        vid = lec["video_id"]
+        full_lec = db.get_lecture(vid)
+        if not full_lec:
+            continue
+        lec_marks = [m for m in marks if m["video_id"] == vid and m["kind"] in ("lost", "wrong")]
+        for t in db.get_topics(vid):
+            hits = sum(1 for m in lec_marks if t["start"] - 15 <= m["second"] <= t["end"] + 15)
+            score = (5 if t.get("exam_question") else 0) + (3 if t.get("priority") == "high" else 1) + (hits * 4)
+            topic_pool.append((full_lec, t, score))
+
+    topic_pool.sort(key=lambda x: (-x[2], x[1]["start"]))
+    questions: list[dict[str, Any]] = []
+    source = "cache"
+
+    for full_lec, tp, _ in topic_pool:
+        if len(questions) >= payload.question_count:
+            break
+        existing = db.get_quizzes(tp["id"])
+        if existing:
+            for q in existing:
+                if len(questions) >= payload.question_count:
+                    break
+                questions.append({**q, "video_id": full_lec["video_id"], "lecture_title": full_lec["title"], "topic_title": tp["title"]})
+        else:
+            data, src = ai.generate_quiz(tp, full_lec["transcript"])
+            source = src
+            saved = db.save_quizzes(tp["id"], data.get("questions", []), replace=True)
+            for q in saved:
+                if len(questions) >= payload.question_count:
+                    break
+                questions.append({**q, "video_id": full_lec["video_id"], "lecture_title": full_lec["title"], "topic_title": tp["title"]})
+
+    duration_minutes = max(5, len(questions) * 2)
+    return {
+        "question_count": len(questions),
+        "duration_minutes": duration_minutes,
+        "questions": questions[: payload.question_count],
+        "source": source,
+    }
 
 
 # ---------------------------------------------------------------------------
