@@ -1515,7 +1515,9 @@ def _billing_status() -> dict[str, Any]:
     pay_link = os.getenv("PAYMENT_LINK_URL", "").strip()
     upi_id = os.getenv("UPI_ID", "").strip()
     upi_name = os.getenv("UPI_NAME", "LectureLens PIXEL TITANS").strip()
-    price_inr = int(os.getenv("PRO_PRICE_INR", "1") or "1")
+    raw_price = os.getenv("PRO_PRICE_INR", "1").strip()
+    digits = re.sub(r"[^\d]", "", raw_price.split(".")[0])
+    price_inr = int(digits) if digits else 1
     upi_uri = (
         f"upi://pay?pa={quote(upi_id)}&pn={quote(upi_name)}&am={price_inr}&cu=INR&tn={quote('LectureLens Pro')}"
         if upi_id
