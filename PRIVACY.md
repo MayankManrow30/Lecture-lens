@@ -30,5 +30,5 @@ You can delete any saved lecture or study mark directly from the Student Dashboa
 
 ## Contact
 - **GitHub:** https://github.com/MayankManrow30
-- **LinkedIn:** *(paste your LinkedIn URL here)*
-- **Team:** PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)
+- **LinkedIn:** https://www.linkedin.com/in/mayankmanrow/
+- **Team:** PIXEL TITANS (Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran)

@@ -2071,7 +2071,7 @@
       ])
     );
     footer.appendChild(
-      el("div", { class: "ll-ext-credit", text: "PIXEL TITANS · Mayank · Krish · Hajot · Japsimran" })
+      el("div", { class: "ll-ext-credit", text: "PIXEL TITANS · Mayank · Krish · Harjot · Japsimran" })
     );
 
     sidebarEl.appendChild(header);

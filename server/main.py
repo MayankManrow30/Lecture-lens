@@ -228,7 +228,7 @@ def get_store_links():
         "edge_url": os.getenv("EDGE_STORE_URL", "").strip(),
         "firefox_url": os.getenv("FIREFOX_STORE_URL", "").strip(),
         "github_url": os.getenv("GITHUB_URL", "https://github.com/MayankManrow30").strip(),
-        "linkedin_url": os.getenv("LINKEDIN_URL", "").strip(),
+        "linkedin_url": os.getenv("LINKEDIN_URL", "https://www.linkedin.com/in/mayankmanrow/").strip(),
     }
 
 
@@ -302,7 +302,7 @@ def download_firefox_extension():
             "2. Open Firefox and go to: about:debugging#/runtime/this-firefox\n"
             "3. Click 'Load Temporary Add-on...' and select manifest.json inside this folder.\n"
             "4. For permanent 1-click direct install: publish this ZIP free ($0) at https://addons.mozilla.org/developers/\n"
-            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)\n",
+            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran)\n",
         )
     buf.seek(0)
     return StreamingResponse(
@@ -346,7 +346,7 @@ def download_safari_mac_bundle():
             "  3. Click Run (Play) in Xcode -> Safari -> Settings -> Extensions -> enable LectureLens!\n"
             "  4. Note: Apple charges $99/yr only to publish publicly on the App Store.\n"
             "     Running locally on your own Mac is 100% free ($0).\n"
-            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)\n",
+            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran)\n",
         )
     buf.seek(0)
     return StreamingResponse(
@@ -373,7 +373,7 @@ def serve_privacy():
     raw = privacy.read_text(encoding="utf-8") if privacy.exists() else "LectureLens Privacy Policy"
     content = html_lib.escape(raw)
     gh = html_lib.escape(os.getenv("GITHUB_URL", "https://github.com/MayankManrow30").strip())
-    li = os.getenv("LINKEDIN_URL", "").strip()
+    li = os.getenv("LINKEDIN_URL", "https://www.linkedin.com/in/mayankmanrow/").strip()
     li_html = (
         f'<a class="btn" href="{html_lib.escape(li)}" target="_blank" rel="noopener">LinkedIn ↗</a>'
         if li
@@ -398,7 +398,7 @@ def serve_privacy():
 <div class="card"><h1>Contact the Creator</h1><p style="margin:0;opacity:.75;">Questions, feedback, or hackathon collaborations — reach out directly:</p>
 <div class="contact-row"><a class="btn" href="{gh}" target="_blank" rel="noopener">GitHub ↗</a>{li_html}</div></div>
 <div class="card"><pre>{content}</pre></div>
-<footer>© 2026 Team PIXEL TITANS · Members: Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran</footer>
+<footer>© 2026 Team PIXEL TITANS · Members: Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran</footer>
 </body></html>"""
     )
 

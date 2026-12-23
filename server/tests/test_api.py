@@ -241,7 +241,7 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertIn("/download/firefox", inst.text)
         self.assertIn("/download/safari", inst.text)
         self.assertIn('<div class="intro-sub">built by PIXEL TITANS</div>', inst.text)
-        for member in ("Mayank Manrow", "Krish Bansal", "Hajot Singh", "Japsimran"):
+        for member in ("Mayank Manrow", "Krish Bansal", "Harjot Singh", "Japsimran"):
             self.assertIn(member, inst.text)
 
         zp = client.get("/download/extension")
@@ -328,15 +328,15 @@ class TestLectureLensAPI(unittest.TestCase):
         for key in ("edge_url", "firefox_url", "github_url", "linkedin_url"):
             self.assertIn(key, cfg_json)
         self.assertIn("github.com/MayankManrow30", cfg_json["github_url"])
+        self.assertIn("linkedin.com/in/mayankmanrow", cfg_json["linkedin_url"])
 
-        with mock.patch.dict(os.environ, {"LINKEDIN_URL": "https://www.linkedin.com/in/example-profile"}):
-            priv = client.get("/privacy")
-            self.assertEqual(priv.status_code, 200)
-            self.assertIn("Contact the Creator", priv.text)
-            self.assertIn("GitHub", priv.text)
-            self.assertIn("https://www.linkedin.com/in/example-profile", priv.text)
-            for member in ("Mayank Manrow", "Krish Bansal", "Hajot Singh", "Japsimran"):
-                self.assertIn(member, priv.text)
+        priv = client.get("/privacy")
+        self.assertEqual(priv.status_code, 200)
+        self.assertIn("Contact the Creator", priv.text)
+        self.assertIn("GitHub", priv.text)
+        self.assertIn("https://www.linkedin.com/in/mayankmanrow/", priv.text)
+        for member in ("Mayank Manrow", "Krish Bansal", "Harjot Singh", "Japsimran"):
+            self.assertIn(member, priv.text)
 
         raw_content_js = (SERVER_DIR.parent / "extension" / "content.js").read_bytes()
 
