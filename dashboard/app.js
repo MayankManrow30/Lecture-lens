@@ -689,7 +689,7 @@ async function loadPacks() {
   if (!grid) return;
   const branch = document.getElementById("packs-branch-filter")?.value || "";
   try {
-    const res = await api(`/packs${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`);
+    const res = await authApi(`/packs${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`);
     grid.textContent = "";
     for (const p of res.packs || []) {
       const links = el("div", { class: "stack-list" }, (p.items || []).map((it) =>
@@ -753,7 +753,7 @@ async function loadConfusionMap() {
     return;
   }
   try {
-    const res = await api(`/confusion/${encodeURIComponent(vid)}`);
+    const res = await authApi(`/confusion/${encodeURIComponent(vid)}`);
     meta.textContent = `${res.total_signals} anonymous signal(s) from ${res.opt_in_contributors} opted-in student(s) · 30s buckets`;
     if (!res.buckets?.length) {
       chart.appendChild(el("span", { class: "muted", style: { fontSize: "12px" }, text: "No confusion spikes recorded yet. Opt in and mark Lost/Doubt while watching." }));
@@ -786,10 +786,7 @@ async function runRescuePlan() {
   const wrap = document.getElementById("rescue-plan-list");
   if (!wrap) return;
   try {
-    const res = await api("/rescue/plan", {
-      method: "POST",
-      body: JSON.stringify({ device_id: state.deviceId, hours_available: hours }),
-    });
+    const res = await authApi("/rescue/plan", "POST", { device_id: state.deviceId, hours_available: hours });
     wrap.textContent = "";
     for (const b of res.blocks || []) {
       wrap.appendChild(
@@ -822,10 +819,7 @@ async function startRescueMock() {
   const scoreEl = document.getElementById("mock-score");
   if (!box || !qWrap) return;
   try {
-    const res = await api("/rescue/mock", {
-      method: "POST",
-      body: JSON.stringify({ device_id: state.deviceId, question_count: 5 }),
-    });
+    const res = await authApi("/rescue/mock", "POST", { device_id: state.deviceId, question_count: 5 });
     mockQuestionsData = res.questions || [];
     qWrap.textContent = "";
     scoreEl.textContent = "";

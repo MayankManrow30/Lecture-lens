@@ -422,7 +422,14 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertEqual(co.json()["user"]["plan"], "pro")
 
     def test_14_pec_exam_packs(self):
-        packs = client.get("/packs").json()["packs"]
+        # Create a Pro test user via admin verify
+        with mock.patch.dict(os.environ, {"ADMIN_SECRET": "test-admin-secret"}):
+            su = client.post("/auth/signup", json={"email": "pro@pec.edu.in", "password": "strongpassword123"})
+            tok = su.json()["token"] if su.status_code == 200 else client.post("/auth/login", json={"email": "pro@pec.edu.in", "password": "strongpassword123"}).json()["token"]
+            client.post("/admin/verify-payment", headers={"X-Admin-Secret": "test-admin-secret"}, json={"email": "pro@pec.edu.in", "plan": "pro"})
+        hdr = {"Authorization": f"Bearer {tok}"}
+
+        packs = client.get("/packs", headers=hdr).json()["packs"]
         self.assertGreaterEqual(len(packs), 3)
 
         created = client.post(
@@ -444,43 +451,47 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertEqual(verified.status_code, 200)
         self.assertTrue(verified.json()["pack"]["verified"])
 
-        filtered = client.get("/packs?branch=ECE&semester=Sem+2").json()["packs"]
+        filtered = client.get("/packs?branch=ECE&semester=Sem+2", headers=hdr).json()["packs"]
         self.assertTrue(any(p["id"] == pid for p in filtered))
 
         deleted = client.delete(f"/packs/{pid}")
         self.assertEqual(deleted.status_code, 200)
 
     def test_15_night_before_rescue(self):
-        rp = client.post("/rescue/plan", json={"device_id": "dev-test", "hours_available": 3.0})
+        tok = client.post("/auth/login", json={"email": "pro@pec.edu.in", "password": "strongpassword123"}).json()["token"]
+        hdr = {"Authorization": f"Bearer {tok}"}
+        rp = client.post("/rescue/plan", headers=hdr, json={"device_id": "dev-test", "hours_available": 3.0})
         self.assertEqual(rp.status_code, 200)
         body = rp.json()
         self.assertTrue(body["has_lectures"])
         self.assertGreaterEqual(len(body["blocks"]), 2)
         self.assertEqual(body["blocks"][-1]["kind"], "mock")
 
-        mk = client.post("/rescue/mock", json={"device_id": "dev-test", "question_count": 4})
+        mk = client.post("/rescue/mock", headers=hdr, json={"device_id": "dev-test", "question_count": 4})
         self.assertEqual(mk.status_code, 200)
         self.assertGreaterEqual(mk.json()["question_count"], 1)
         self.assertGreaterEqual(mk.json()["duration_minutes"], 5)
         self.assertIn("video_id", mk.json()["questions"][0])
 
     def test_16_batch_confusion_map_opt_in_privacy(self):
+        tok = client.post("/auth/login", json={"email": "pro@pec.edu.in", "password": "strongpassword123"}).json()["token"]
+        hdr = {"Authorization": f"Bearer {tok}"}
         # Default is opted out -> dev-test marks not counted yet
         st0 = client.get("/confusion/opt-in?device_id=dev-test").json()
         self.assertFalse(st0["opt_in"])
-        hm0 = client.get("/confusion/test-newton-01").json()
+        hm0 = client.get("/confusion/test-newton-01", headers=hdr).json()
         self.assertEqual(hm0["total_signals"], 0)
 
         # Opt in -> marks aggregated anonymously (no device_id leaked!)
         client.post("/confusion/opt-in", json={"device_id": "dev-test", "opt_in": True})
-        hm1 = client.get("/confusion/test-newton-01").json()
+        hm1 = client.get("/confusion/test-newton-01", headers=hdr).json()
         self.assertTrue(hm1["anonymous"])
         self.assertGreaterEqual(hm1["total_signals"], 2)
         self.assertNotIn("dev-test", str(hm1))
 
         # Opt back out -> immediately excluded
         client.post("/confusion/opt-in", json={"device_id": "dev-test", "opt_in": False})
-        hm2 = client.get("/confusion/test-newton-01").json()
+        hm2 = client.get("/confusion/test-newton-01", headers=hdr).json()
         self.assertEqual(hm2["total_signals"], 0)
 
     def test_17_upi_billing_flow(self):
@@ -494,6 +505,45 @@ class TestLectureLensAPI(unittest.TestCase):
             sub = client.post("/billing/upi-submit", headers={"Authorization": f"Bearer {tok}"}, json={"utr": "123456789012"}).json()
             self.assertEqual(sub["status"], "pending_verification")
             self.assertIn("upi-pending:123456789012", sub["user"]["payment_ref"])
+
+    def test_18_strict_pro_gating_and_admin_verification(self):
+        import io, zipfile
+
+        # 1. Guest (no token) -> 401 blocked on all paid routes
+        self.assertEqual(client.get("/packs").status_code, 401)
+        self.assertEqual(client.post("/rescue/plan", json={"device_id": "dev-test"}).status_code, 401)
+        self.assertEqual(client.post("/rescue/mock", json={"device_id": "dev-test"}).status_code, 401)
+        self.assertEqual(client.get("/confusion/test-newton-01").status_code, 401)
+
+        # 2. Free user who submitted UTR but is NOT yet verified -> 402 Payment Required
+        free_tok = client.post("/auth/login", json={"email": "student@pec.edu.in", "password": "strongpassword123"}).json()["token"]
+        free_hdr = {"Authorization": f"Bearer {free_tok}"}
+        self.assertEqual(client.get("/packs", headers=free_hdr).status_code, 402)
+        self.assertEqual(client.post("/rescue/plan", headers=free_hdr, json={"device_id": "dev-test"}).status_code, 402)
+        self.assertEqual(client.post("/rescue/mock", headers=free_hdr, json={"device_id": "dev-test"}).status_code, 402)
+        self.assertEqual(client.get("/confusion/test-newton-01", headers=free_hdr).status_code, 402)
+
+        # 3. Wrong admin secret -> 403 Forbidden
+        with mock.patch.dict(os.environ, {"ADMIN_SECRET": "real-admin-key"}):
+            bad_admin = client.post("/admin/verify-payment", headers={"X-Admin-Secret": "wrong-key"}, json={"email": "student@pec.edu.in", "plan": "pro"})
+            self.assertEqual(bad_admin.status_code, 403)
+            # Real admin secret approves payment -> Pro unlocked!
+            ok_admin = client.post("/admin/verify-payment", headers={"X-Admin-Secret": "real-admin-key"}, json={"email": "student@pec.edu.in", "plan": "pro"})
+            self.assertEqual(ok_admin.status_code, 200)
+            self.assertEqual(ok_admin.json()["user"]["plan"], "pro")
+
+        # 4. Now verified user gets 200 OK on all paid routes
+        self.assertEqual(client.get("/packs", headers=free_hdr).status_code, 200)
+        self.assertEqual(client.post("/rescue/plan", headers=free_hdr, json={"device_id": "dev-test"}).status_code, 200)
+        self.assertEqual(client.get("/confusion/test-newton-01", headers=free_hdr).status_code, 200)
+
+        # 5. Extension ZIP contains zero admin/payment secrets
+        zp = client.get("/download/extension")
+        with zipfile.ZipFile(io.BytesIO(zp.content)) as z:
+            bundle = b"".join(z.read(n) for n in z.namelist() if n.endswith((".js", ".html", ".json")))
+            self.assertNotIn(b"ADMIN_SECRET", bundle)
+            self.assertNotIn(b"RAZORPAY_KEY_SECRET", bundle)
+            self.assertNotIn(b"/admin/verify-payment", bundle)
 
 
 if __name__ == "__main__":

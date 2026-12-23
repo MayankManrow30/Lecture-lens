@@ -173,6 +173,12 @@ class UpiSubmitIn(BaseModel):
     utr: str = Field(..., min_length=6, max_length=40)
 
 
+class AdminVerifyIn(BaseModel):
+    email: str = Field(..., min_length=5, max_length=160)
+    plan: str = Field("pro", pattern="^(free|pro)$")
+    payment_ref: str = ""
+
+
 class PackItemIn(BaseModel):
     topic: str
     url: str = ""
@@ -1372,6 +1378,24 @@ def _require_user(authorization: str | None) -> dict[str, Any]:
     return user
 
 
+def _require_pro(authorization: str | None) -> dict[str, Any]:
+    user = _require_user(authorization)
+    if user.get("plan") != "pro":
+        raise HTTPException(
+            status_code=402,
+            detail="Pro plan required. Complete payment and wait for verification to unlock this feature.",
+        )
+    return user
+
+
+def _require_admin(x_admin_secret: str | None) -> None:
+    expected = os.getenv("ADMIN_SECRET", "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="ADMIN_SECRET is not configured on the server.")
+    if not x_admin_secret or not hmac.compare_digest(x_admin_secret.strip(), expected):
+        raise HTTPException(status_code=403, detail="Invalid admin secret.")
+
+
 def _billing_status() -> dict[str, Any]:
     from urllib.parse import quote
 
@@ -1484,6 +1508,18 @@ def billing_upi_submit(payload: UpiSubmitIn, authorization: str | None = Header(
     }
 
 
+@app.post("/admin/verify-payment")
+def admin_verify_payment(payload: AdminVerifyIn, x_admin_secret: str | None = Header(default=None)):
+    """Admin-only endpoint to approve a verified UPI payment and unlock Pro."""
+    _require_admin(x_admin_secret)
+    row = db.get_user_by_email(payload.email)
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found.")
+    ref = payload.payment_ref.strip() or row.get("payment_ref", "").replace("upi-pending:", "upi-verified:")
+    updated = db.set_user_plan(row["id"], payload.plan, payment_ref=ref)
+    return {"verified": True, "user": updated}
+
+
 @app.post("/billing/verify-razorpay")
 def billing_verify_razorpay(payload: RazorpayVerifyIn, authorization: str | None = Header(default=None)):
     user = _require_user(authorization)
@@ -1499,10 +1535,11 @@ def billing_verify_razorpay(payload: RazorpayVerifyIn, authorization: str | None
 
 
 # ---------------------------------------------------------------------------
-# Update 4: PEC Exam Packs Endpoints
+# Update 4: PEC Exam Packs Endpoints (Pro-gated on server)
 # ---------------------------------------------------------------------------
 @app.get("/packs")
-def list_exam_packs(branch: str = "", semester: str = ""):
+def list_exam_packs(branch: str = "", semester: str = "", authorization: str | None = Header(default=None)):
+    _require_pro(authorization)
     return {"packs": db.list_packs(branch=branch, semester=semester)}
 
 
@@ -1538,7 +1575,8 @@ def delete_exam_pack(pack_id: int):
 # Update 4: Night-Before Rescue (Timed Plan + Mock Test)
 # ---------------------------------------------------------------------------
 @app.post("/rescue/plan")
-def night_before_rescue_plan(payload: RescuePlanIn):
+def night_before_rescue_plan(payload: RescuePlanIn, authorization: str | None = Header(default=None)):
+    _require_pro(authorization)
     total_minutes = max(30, int(round(payload.hours_available * 60)))
     mock_minutes = min(30, max(15, total_minutes // 5))
     study_budget = max(15, total_minutes - mock_minutes)
@@ -1626,7 +1664,8 @@ def night_before_rescue_plan(payload: RescuePlanIn):
 
 
 @app.post("/rescue/mock")
-def night_before_rescue_mock(payload: RescueMockIn):
+def night_before_rescue_mock(payload: RescueMockIn, authorization: str | None = Header(default=None)):
+    _require_pro(authorization)
     lectures = [db.get_lecture(payload.video_id)] if payload.video_id else db.list_lectures(device_id=payload.device_id)
     lectures = [l for l in lectures if l]
     if not lectures:
@@ -1690,7 +1729,12 @@ def confusion_opt_in_update(payload: ConfusionOptIn):
 
 
 @app.get("/confusion/{video_id}")
-def confusion_heatmap(video_id: str, bucket_seconds: int = Query(30, ge=10, le=120)):
+def confusion_heatmap(
+    video_id: str,
+    bucket_seconds: int = Query(30, ge=10, le=120),
+    authorization: str | None = Header(default=None),
+):
+    _require_pro(authorization)
     return db.get_confusion_heatmap(video_id, bucket_seconds=bucket_seconds)
 
 
