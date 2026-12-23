@@ -12,18 +12,21 @@ Then open:
 from __future__ import annotations
 
 import base64
+import collections
 import hashlib
 import hmac
 import os
+import re
 import secrets
+import time
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -49,6 +52,114 @@ app.add_middleware(
 DASHBOARD_DIR = BASE_DIR.parent / "dashboard"
 if DASHBOARD_DIR.exists():
     app.mount("/dashboard/assets", StaticFiles(directory=str(DASHBOARD_DIR)), name="dashboard-assets")
+
+
+# ---------------------------------------------------------------------------
+# Rate Limiting & Live Monitoring Middleware (in-memory, zero Redis cost)
+# ---------------------------------------------------------------------------
+_APP_STARTED_AT = time.time()
+_RATE_BUCKETS: dict[str, collections.deque[float]] = collections.defaultdict(collections.deque)
+_METRICS: dict[str, Any] = {
+    "requests_total": 0,
+    "errors_4xx": 0,
+    "errors_5xx": 0,
+    "total_latency_ms": 0.0,
+    "by_route": collections.Counter(),
+    "recent_errors": collections.deque(maxlen=30),
+}
+
+
+def _rate_limit_rule(path: str) -> tuple[str, int, int] | None:
+    if path.startswith(("/dashboard/assets", "/health", "/favicon")):
+        return None
+    if path.startswith(("/auth/login", "/auth/signup", "/admin/verify-payment")):
+        return ("auth", 20, 60)  # 20 req/min per IP
+    if path.startswith(("/ask", "/lectures", "/board", "/rescue/mock")):
+        return ("ai", 40, 60)    # 40 req/min per IP
+    if path.startswith("/admin/"):
+        return ("admin", 60, 60)
+    return ("general", 180, 60)
+
+
+@app.middleware("http")
+async def security_and_monitoring_middleware(request: Request, call_next):
+    t0 = time.perf_counter()
+    path = request.url.path
+    client_ip = (request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "local"))
+    rule = _rate_limit_rule(path)
+    rl_headers: dict[str, str] = {}
+
+    if rule and os.getenv("DISABLE_RATE_LIMIT", "").lower() != "true":
+        bucket_name, max_req, window_s = rule
+        now = time.time()
+        q = _RATE_BUCKETS[f"{client_ip}:{bucket_name}"]
+        cutoff = now - window_s
+        while q and q[0] < cutoff:
+            q.popleft()
+        if len(q) >= max_req:
+            _METRICS["requests_total"] += 1
+            _METRICS["errors_4xx"] += 1
+            return JSONResponse(
+                status_code=429,
+                content={"detail": f"Rate limit exceeded ({max_req}/{window_s}s). Please wait a moment."},
+                headers={"Retry-After": str(window_s), "X-RateLimit-Limit": str(max_req), "X-RateLimit-Remaining": "0"},
+            )
+        q.append(now)
+        rl_headers = {
+            "X-RateLimit-Limit": str(max_req),
+            "X-RateLimit-Remaining": str(max(0, max_req - len(q))),
+        }
+
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    _METRICS["requests_total"] += 1
+    _METRICS["total_latency_ms"] += elapsed_ms
+    _METRICS["by_route"][f"{request.method} {path}"] += 1
+    if 400 <= response.status_code < 500:
+        _METRICS["errors_4xx"] += 1
+    elif response.status_code >= 500:
+        _METRICS["errors_5xx"] += 1
+        _METRICS["recent_errors"].appendleft({"path": path, "status": response.status_code, "ts": datetime.now().isoformat(timespec="seconds")})
+
+    response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.1f}"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    for k, v in rl_headers.items():
+        response.headers[k] = v
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Lightweight Chunked RAG Helper (no Vector DB needed at current scale)
+# ---------------------------------------------------------------------------
+_STOP_WORDS = {"the", "is", "are", "was", "were", "a", "an", "of", "to", "in", "for", "and", "or", "on", "at", "what", "how", "why", "this", "that", "it", "from", "with", "explain"}
+
+
+def _retrieve_relevant_note_chunks(notes: list[dict[str, Any]], query: str, max_chars: int = 3800) -> str:
+    if not notes:
+        return ""
+    q_terms = {t for t in re.findall(r"[a-zA-Z0-9]{2,}", query.lower()) if t not in _STOP_WORDS}
+    chunks: list[tuple[int, str]] = []
+    for n in notes[:10]:
+        content = n.get("content", "")
+        fname = n.get("filename", "Notes")
+        # Split into ~600-char overlapping chunks for focused retrieval
+        step = 500
+        for i in range(0, len(content), step):
+            seg = content[i : i + 650].strip()
+            if not seg:
+                continue
+            words = set(re.findall(r"[a-zA-Z0-9]{2,}", seg.lower()))
+            score = len(q_terms & words) if q_terms else 1
+            chunks.append((score, f"[{fname}]\n{seg}"))
+    chunks.sort(key=lambda c: -c[0])
+    out: list[str] = []
+    used = 0
+    for _score, text in chunks:
+        if used + len(text) > max_chars and out:
+            break
+        out.append(text)
+        used += len(text)
+    return "\n\n".join(out)
 
 
 # ---------------------------------------------------------------------------
@@ -787,7 +898,7 @@ def ask_tutor(payload: AskIn):
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not saved yet. Load the lecture first.")
     notes = db.get_notes(device_id=payload.device_id, video_id=payload.video_id)
-    notes_text = "\n\n".join(f"[{n['filename']}]\n{n['content']}" for n in notes[:6])
+    notes_text = _retrieve_relevant_note_chunks(notes, payload.question)
     cache_key = f"ask:{payload.video_id}:{_hash_key(payload.language, payload.question.lower().strip(), str(len(notes_text)))}"
     cached = db.get_cache(cache_key)
     if cached:
@@ -1517,7 +1628,107 @@ def admin_verify_payment(payload: AdminVerifyIn, x_admin_secret: str | None = He
         raise HTTPException(status_code=404, detail="User not found.")
     ref = payload.payment_ref.strip() or row.get("payment_ref", "").replace("upi-pending:", "upi-verified:")
     updated = db.set_user_plan(row["id"], payload.plan, payment_ref=ref)
+    db.log_admin_action("verify_payment", payload.email, f"plan={payload.plan} ref={ref}")
     return {"verified": True, "user": updated}
+
+
+# ---------------------------------------------------------------------------
+# Admin Console UI & Management API (protected by ADMIN_SECRET)
+# ---------------------------------------------------------------------------
+@app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+def serve_admin_console():
+    admin_file = DASHBOARD_DIR / "admin.html"
+    if not admin_file.exists():
+        raise HTTPException(status_code=404, detail="Admin console not found")
+    return FileResponse(str(admin_file))
+
+
+def _metrics_snapshot() -> dict[str, Any]:
+    total = _METRICS["requests_total"]
+    return {
+        "uptime_seconds": int(time.time() - _APP_STARTED_AT),
+        "requests_total": total,
+        "errors_4xx": _METRICS["errors_4xx"],
+        "errors_5xx": _METRICS["errors_5xx"],
+        "avg_latency_ms": round(_METRICS["total_latency_ms"] / total, 2) if total else 0.0,
+        "top_routes": [{"route": r, "count": c} for r, c in _METRICS["by_route"].most_common(8)],
+        "recent_errors": list(_METRICS["recent_errors"]),
+    }
+
+
+@app.get("/admin/metrics")
+def admin_metrics(x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    return _metrics_snapshot()
+
+
+@app.get("/admin/overview")
+def admin_overview(x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    return {
+        "stats": db.get_admin_stats(),
+        "metrics": _metrics_snapshot(),
+        "audit_logs": db.list_admin_logs(limit=40),
+        "billing": _billing_status(),
+        "ai": ai.get_ai_status(),
+    }
+
+
+@app.get("/admin/users")
+def admin_list_users(q: str = "", plan: str = "", x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    return {"users": db.list_users(q=q, plan=plan)}
+
+
+@app.delete("/admin/users/{user_id}")
+def admin_delete_user(user_id: int, x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    target = db.get_user_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+    db.delete_user(user_id)
+    db.log_admin_action("delete_user", target["email"], f"id={user_id}")
+    return {"deleted": True, "id": user_id}
+
+
+@app.get("/admin/packs")
+def admin_list_packs(x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    return {"packs": db.list_packs()}
+
+
+@app.post("/admin/packs/{pack_id}/verify")
+def admin_verify_pack(pack_id: int, payload: PackVerifyIn, x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    updated = db.verify_pack(pack_id, payload.verified_by)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Exam pack not found.")
+    db.log_admin_action("verify_pack", updated["course_code"], f"by={payload.verified_by}")
+    return {"pack": updated}
+
+
+@app.delete("/admin/packs/{pack_id}")
+def admin_delete_pack(pack_id: int, x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    if not db.delete_pack(pack_id):
+        raise HTTPException(status_code=404, detail="Exam pack not found.")
+    db.log_admin_action("delete_pack", f"pack:{pack_id}", "deleted")
+    return {"deleted": True, "id": pack_id}
+
+
+@app.get("/admin/lectures")
+def admin_list_lectures(x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    return {"lectures": db.list_lectures()}
+
+
+@app.delete("/admin/lectures/{video_id}")
+def admin_delete_lecture(video_id: str, x_admin_secret: str | None = Header(default=None)):
+    _require_admin(x_admin_secret)
+    if not db.delete_lecture(video_id):
+        raise HTTPException(status_code=404, detail="Lecture not found.")
+    db.log_admin_action("delete_lecture", video_id, "deleted")
+    return {"deleted": True, "video_id": video_id}
 
 
 @app.post("/billing/verify-razorpay")

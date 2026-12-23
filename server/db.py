@@ -159,11 +159,23 @@ def init_db(db_path: str | None = None) -> None:
                 updated_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_topics_video ON topics(video_id);
             CREATE INDEX IF NOT EXISTS idx_quizzes_topic ON quizzes(topic_id);
             CREATE INDEX IF NOT EXISTS idx_marks_device_video ON marks(device_id, video_id);
+            CREATE INDEX IF NOT EXISTS idx_marks_video ON marks(video_id);
             CREATE INDEX IF NOT EXISTS idx_marks_kind ON marks(kind);
             CREATE INDEX IF NOT EXISTS idx_notes_device_video ON notes(device_id, video_id);
+            CREATE INDEX IF NOT EXISTS idx_users_plan ON users(plan);
+            CREATE INDEX IF NOT EXISTS idx_packs_branch ON exam_packs(branch);
+            CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
             """
         )
 
@@ -968,3 +980,67 @@ def get_confusion_heatmap(video_id: str, bucket_seconds: int = 30, db_path: str 
         "total_signals": sum(b["count"] for b in ordered),
         "buckets": ordered,
     }
+
+
+# ---------------------------------------------------------------------------
+# Admin Console & Audit Log helpers
+# ---------------------------------------------------------------------------
+def list_users(q: str = "", plan: str = "", db_path: str | None = None) -> list[dict[str, Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+    if q.strip():
+        like = f"%{q.strip().lower()}%"
+        clauses.append("(LOWER(email) LIKE ? OR LOWER(name) LIKE ? OR LOWER(payment_ref) LIKE ?)")
+        params.extend([like, like, like])
+    if plan in ("free", "pro"):
+        clauses.append("plan = ?")
+        params.append(plan)
+    elif plan == "pending":
+        clauses.append("payment_ref LIKE 'upi-pending:%'")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT id, email, name, plan, payment_ref, created_at FROM users {where} ORDER BY created_at DESC",
+            params,
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def delete_user(user_id: int, db_path: str | None = None) -> bool:
+    with connect(db_path) as conn:
+        cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return cur.rowcount > 0
+
+
+def log_admin_action(action: str, target: str = "", detail: str = "", db_path: str | None = None) -> None:
+    with connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO audit_logs (action, target, detail, created_at) VALUES (?, ?, ?, ?)",
+            (action[:60], target[:160], detail[:300], _utc_now()),
+        )
+
+
+def list_admin_logs(limit: int = 50, db_path: str | None = None) -> list[dict[str, Any]]:
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, action, target, detail, created_at FROM audit_logs ORDER BY id DESC LIMIT ?",
+            (max(1, min(200, int(limit))),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_admin_stats(db_path: str | None = None) -> dict[str, Any]:
+    with connect(db_path) as conn:
+        return {
+            "users_total": conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+            "users_pro": conn.execute("SELECT COUNT(*) FROM users WHERE plan = 'pro'").fetchone()[0],
+            "users_pending_upi": conn.execute("SELECT COUNT(*) FROM users WHERE payment_ref LIKE 'upi-pending:%'").fetchone()[0],
+            "lectures_total": conn.execute("SELECT COUNT(*) FROM lectures").fetchone()[0],
+            "topics_total": conn.execute("SELECT COUNT(*) FROM topics").fetchone()[0],
+            "marks_total": conn.execute("SELECT COUNT(*) FROM marks").fetchone()[0],
+            "notes_total": conn.execute("SELECT COUNT(*) FROM notes").fetchone()[0],
+            "cache_entries": conn.execute("SELECT COUNT(*) FROM ai_cache").fetchone()[0],
+            "packs_total": conn.execute("SELECT COUNT(*) FROM exam_packs").fetchone()[0],
+            "packs_verified": conn.execute("SELECT COUNT(*) FROM exam_packs WHERE verified = 1").fetchone()[0],
+            "confusion_opt_ins": conn.execute("SELECT COUNT(*) FROM confusion_opt_in WHERE opt_in = 1").fetchone()[0],
+        }

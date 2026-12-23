@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>LectureLens — Admin Console · PIXEL TITANS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #09090b; --card: #121216; --border: rgba(255,255,255,0.1); --text: #f4f4f5; --muted: #a1a1aa; --ok: #34d399; --warn: #fbbf24; --bad: #f87171; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Inter", system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+    header { position: sticky; top: 0; z-index: 20; background: rgba(9,9,11,0.88); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+    .hdr { max-width: 1240px; margin: 0 auto; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; font-family: "Inter Tight"; font-weight: 700; font-size: 17px; }
+    .brand small { display: block; font-family: "JetBrains Mono"; font-size: 9.5px; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+    main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 60px; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .lock-wrap { max-width: 440px; margin: 12vh auto; }
+    h1, h2 { font-family: "Inter Tight"; letter-spacing: -0.02em; }
+    h1 { font-size: 24px; } h2 { font-size: 17px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    input, select { background: #1a1a20; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 11px; font: inherit; font-size: 13px; }
+    .btn { border: 1px solid var(--border); background: #1d1d24; color: var(--text); border-radius: 8px; padding: 7px 13px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #292932; }
+    .btn-white { background: #f4f4f5; color: #09090b; border-color: #f4f4f5; }
+    .btn-ok { border-color: rgba(52,211,153,0.45); color: var(--ok); }
+    .btn-bad { border-color: rgba(248,113,113,0.45); color: var(--bad); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .kpi { background: #16161c; border: 1px solid var(--border); border-radius: 12px; padding: 13px; }
+    .kpi b { display: block; font-family: "Inter Tight"; font-size: 26px; line-height: 1.1; margin-top: 4px; }
+    .kpi span { font-family: "JetBrains Mono"; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    .kpi.warn b { color: var(--warn); } .kpi.ok b { color: var(--ok); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { font-family: "JetBrains Mono"; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+    .pill { display: inline-block; font-family: "JetBrains Mono"; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); }
+    .pill.pro { color: var(--ok); border-color: rgba(52,211,153,0.45); }
+    .pill.pending { color: var(--warn); border-color: rgba(251,191,36,0.45); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab.on { background: #f4f4f5; color: #09090b; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: #f4f4f5; color: #09090b; padding: 9px 15px; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+    [hidden] { display: none !important; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="hdr">
+      <div class="brand">
+        <div>LectureLens Admin<small>PIXEL TITANS · PROTECTED CONSOLE</small></div>
+      </div>
+      <div class="row" id="hdr-actions" hidden>
+        <a href="/dashboard" class="btn">Student Dashboard ↗</a>
+        <button id="btn-refresh" class="btn btn-white" type="button">Refresh</button>
+        <button id="btn-logout" class="btn btn-bad" type="button">Lock</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Secret Gate -->
+    <section id="gate" class="card lock-wrap">
+      <h1>Admin Sign In</h1>
+      <p class="muted">Enter your private <code>ADMIN_SECRET</code> from Railway Variables. It stays strictly in this browser tab's memory and is never stored in code.</p>
+      <form id="gate-form" class="row" style="flex-direction:column;align-items:stretch">
+        <input id="secret-input" type="password" required placeholder="Enter ADMIN_SECRET">
+        <button type="submit" class="btn btn-white">Unlock Admin Console</button>
+      </form>
+      <div id="gate-error" class="muted" style="color:var(--bad)" hidden></div>
+    </section>
+
+    <!-- Main Admin Console -->
+    <div id="console" style="display:flex;flex-direction:column;gap:18px" hidden>
+      <section class="kpis" id="kpi-row"></section>
+
+      <!-- Users & UPI Verification -->
+      <section class="card">
+        <div class="row-between">
+          <div>
+            <h2>Users &amp; Payment Verification</h2>
+            <p class="muted">Approve pending UPI UTR submissions to unlock Pro access immediately.</p>
+          </div>
+          <div class="row">
+            <input id="user-search" type="search" placeholder="Search email, name, or UTR…">
+            <div class="tabs" id="user-filters">
+              <button class="btn tab on" data-plan="" type="button">All</button>
+              <button class="btn tab" data-plan="pending" type="button">Pending UPI</button>
+              <button class="btn tab" data-plan="pro" type="button">Pro</button>
+              <button class="btn tab" data-plan="free" type="button">Free</button>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>User</th><th>Plan</th><th>Payment Ref / UTR</th><th>Joined</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <!-- PEC Exam Packs Manager -->
+        <section class="card">
+          <h2>PEC Exam Packs</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Course</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="packs-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Lectures Manager -->
+        <section class="card">
+          <h2>Opened Lectures</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Title</th><th>Topics</th><th>Action</th></tr></thead>
+              <tbody id="lectures-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid-2">
+        <!-- Monitoring & Top Routes -->
+        <section class="card">
+          <h2>Live Monitoring</h2>
+          <div id="metrics-info" class="muted mono" style="font-size:12px"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Route</th><th>Requests</th></tr></thead>
+              <tbody id="routes-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Audit Log -->
+        <section class="card">
+          <h2>Admin Audit Log</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Action</th><th>Target</th><th>Detail</th><th>Time</th></tr></thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    const $ = s => document.querySelector(s);
+    const API = window.location.origin;
+    let planFilter = "";
+
+    function getSecret() { return sessionStorage.getItem("ll-admin-secret") || ""; }
+    function setSecret(s) { s ? sessionStorage.setItem("ll-admin-secret", s) : sessionStorage.removeItem("ll-admin-secret"); }
+    function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2600); }
+    function el(tag, attrs = {}, kids = []) {
+      const n = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "text") n.textContent = String(v);
+        else if (k === "class") n.className = v;
+        else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+        else n.setAttribute(k, v);
+      }
+      for (const c of (Array.isArray(kids) ? kids : [kids])) if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      return n;
+    }
+
+    async function adminApi(path, method = "GET", body = null) {
+      const res = await fetch(API + path, {
+        method,
+        headers: { "Content-Type": "application/json", "X-Admin-Secret": getSecret() },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function fmtUptime(s) {
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+      return h > 0 ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+    }
+
+    async function loadAll() {
+      const ov = await adminApi("/admin/overview");
+      const st = ov.stats, mt = ov.metrics;
+      $("#kpi-row").textContent = "";
+      [
+        ["Total Users", st.users_total, ""],
+        ["Pro Users", st.users_pro, "ok"],
+        ["Pending UPI", st.users_pending_upi, st.users_pending_upi ? "warn" : ""],
+        ["Lectures", st.lectures_total, ""],
+        ["Marks Saved", st.marks_total, ""],
+        ["AI Cache", st.cache_entries, ""],
+        ["Requests", mt.requests_total, ""],
+        ["Avg Latency", `${mt.avg_latency_ms}ms`, ""],
+        ["4xx / 5xx", `${mt.errors_4xx} / ${mt.errors_5xx}`, mt.errors_5xx ? "warn" : ""],
+      ].forEach(([lbl, val, cls]) => {
+        $("#kpi-row").appendChild(el("div", { class: `kpi ${cls}` }, [el("span", { text: lbl }), el("b", { text: val })]));
+      });
+
+      $("#metrics-info").textContent = `Uptime: ${fmtUptime(mt.uptime_seconds)} · Billing: ${ov.billing.mode} (₹${ov.billing.price_inr}) · AI Primary: ${ov.ai.primary_provider || "offline"}`;
+      const rt = $("#routes-tbody"); rt.textContent = "";
+      for (const r of mt.top_routes || []) rt.appendChild(el("tr", {}, [el("td", { class: "mono", text: r.route }), el("td", { text: String(r.count) })]));
+
+      const au = $("#audit-tbody"); au.textContent = "";
+      for (const a of ov.audit_logs || []) {
+        au.appendChild(el("tr", {}, [
+          el("td", { class: "mono", text: a.action }),
+          el("td", { text: a.target }),
+          el("td", { class: "muted", text: a.detail }),
+          el("td", { class: "muted mono", text: (a.created_at || "").slice(11, 19) }),
+        ]));
+      }
+
+      await loadUsers();
+      await loadPacks();
+      await loadLectures();
+    }
+
+    async function loadUsers() {
+      const q = encodeURIComponent($("#user-search").value.trim());
+      const res = await adminApi(`/admin/users?q=${q}&plan=${planFilter}`);
+      const tb = $("#users-tbody"); tb.textContent = "";
+      if (!res.users.length) { tb.appendChild(el("tr", {}, el("td", { colspan: "5", class: "muted", text: "No matching users." }))); return; }
+      for (const u of res.users) {
+        const isPending = (u.payment_ref || "").startsWith("upi-pending:");
+        const acts = el("div", { class: "row" });
+        if (u.plan !== "pro") {
+          acts.appendChild(el("button", { class: "btn btn-ok", type: "button", text: "Approve Pro", onclick: async () => {
+            await adminApi("/admin/verify-payment", "POST", { email: u.email, plan: "pro" });
+            toast(`Approved Pro for ${u.email}`); loadAll();
+          }}));
+        } else {
+          acts.appendChild(el("button", { class: "btn", type: "button", text: "Set Free", onclick: async () => {
+            await adminApi("/admin/verify-payment", "POST", { email: u.email, plan: "free" });
+            toast(`Revoked Pro for ${u.email}`); loadAll();
+          }}));
+        }
+        acts.appendChild(el("button", { class: "btn btn-bad", type: "button", text: "Delete", onclick: async () => {
+          if (!confirm(`Delete user ${u.email}?`)) return;
+          await adminApi(`/admin/users/${u.id}`, "DELETE"); toast("User deleted"); loadAll();
+        }}));
+        tb.appendChild(el("tr", {}, [
+          el("td", {}, [el("strong", { text: u.name || u.email }), el("div", { class: "muted", text: u.email })]),
+          el("td", {}, el("span", { class: `pill ${u.plan === "pro" ? "pro" : (isPending ? "pending" : "")}`, text: u.plan === "pro" ? "PRO" : (isPending ? "PENDING" : "FREE") })),
+          el("td", { class: "mono muted", text: u.payment_ref || "—" }),
+          el("td", { class: "muted", text: (u.created_at || "").slice(0, 10) }),
+          el("td", {}, acts),
+        ]));
+      }
+    }
+
+    async function loadPacks() {
+      const res = await adminApi("/admin/packs");
+      const tb = $("#packs-tbody"); tb.textContent = "";
+      for (const p of res.packs || []) {
+        const acts = el("div", { class: "row" });
+        if (!p.verified) {
+          acts.appendChild(el("button", { class: "btn btn-ok", type: "button", text: "Verify", onclick: async () => {
+            const by = prompt("Verified by (Senior name):", "Team PIXEL TITANS");
+            if (!by) return;
+            await adminApi(`/admin/packs/${p.id}/verify`, "POST", { verified_by: by }); toast("Pack verified"); loadAll();
+          }}));
+        }
+        acts.appendChild(el("button", { class: "btn btn-bad", type: "button", text: "Delete", onclick: async () => {
+          await adminApi(`/admin/packs/${p.id}`, "DELETE"); toast("Pack deleted"); loadAll();
+        }}));
+        tb.appendChild(el("tr", {}, [
+          el("td", {}, [el("strong", { text: `${p.course_code} · ${p.title}` }), el("div", { class: "muted", text: `${p.branch} · ${p.semester}` })]),
+          el("td", {}, el("span", { class: `pill ${p.verified ? "pro" : ""}`, text: p.verified ? "VERIFIED" : "TEMPLATE" })),
+          el("td", {}, acts),
+        ]));
+      }
+    }
+
+    async function loadLectures() {
+      const res = await adminApi("/admin/lectures");
+      const tb = $("#lectures-tbody"); tb.textContent = "";
+      if (!res.lectures.length) { tb.appendChild(el("tr", {}, el("td", { colspan: "3", class: "muted", text: "No lectures saved yet." }))); return; }
+      for (const l of res.lectures) {
+        tb.appendChild(el("tr", {}, [
+          el("td", { text: l.title }),
+          el("td", { class: "mono muted", text: String(l.topic_count || 0) }),
+          el("td", {}, el("button", { class: "btn btn-bad", type: "button", text: "Delete", onclick: async () => {
+            await adminApi(`/admin/lectures/${encodeURIComponent(l.video_id)}`, "DELETE"); toast("Lecture deleted"); loadAll();
+          }})),
+        ]));
+      }
+    }
+
+    async function unlock() {
+      try {
+        await loadAll();
+        $("#gate").hidden = true;
+        $("#console").hidden = false;
+        $("#hdr-actions").hidden = false;
+        $("#gate-error").hidden = true;
+      } catch (err) {
+        setSecret("");
+        $("#gate-error").textContent = err.message;
+        $("#gate-error").hidden = false;
+      }
+    }
+
+    $("#gate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setSecret($("#secret-input").value.trim());
+      await unlock();
+    });
+    $("#btn-refresh").onclick = () => loadAll().then(() => toast("Refreshed"));
+    $("#btn-logout").onclick = () => { setSecret(""); location.reload(); };
+    $("#user-search").addEventListener("input", () => loadUsers());
+    document.querySelectorAll("#user-filters .tab").forEach(b => b.onclick = () => {
+      document.querySelectorAll("#user-filters .tab").forEach(x => x.classList.remove("on"));
+      b.classList.add("on"); planFilter = b.dataset.plan || ""; loadUsers();
+    });
+    if (getSecret()) unlock();
+  </script>
+</body>
+</html>

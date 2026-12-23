@@ -545,6 +545,43 @@ class TestLectureLensAPI(unittest.TestCase):
             self.assertNotIn(b"RAZORPAY_KEY_SECRET", bundle)
             self.assertNotIn(b"/admin/verify-payment", bundle)
 
+    def test_19_admin_console_rate_limit_metrics_and_rag(self):
+        # /admin HTML page loads cleanly and contains no hardcoded secrets
+        page = client.get("/admin")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Admin Sign In", page.text)
+        self.assertIn("X-Process-Time-Ms", page.headers)
+        self.assertEqual(page.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertIn("X-RateLimit-Limit", page.headers)
+
+        # Protected endpoints reject bad secret
+        with mock.patch.dict(os.environ, {"ADMIN_SECRET": "top-secret-admin"}):
+            self.assertEqual(client.get("/admin/overview").status_code, 403)
+            hdr = {"X-Admin-Secret": "top-secret-admin"}
+            ov = client.get("/admin/overview", headers=hdr)
+            self.assertEqual(ov.status_code, 200)
+            self.assertIn("users_total", ov.json()["stats"])
+            self.assertIn("avg_latency_ms", ov.json()["metrics"])
+
+            users = client.get("/admin/users", headers=hdr).json()["users"]
+            self.assertGreaterEqual(len(users), 1)
+            packs = client.get("/admin/packs", headers=hdr).json()["packs"]
+            self.assertGreaterEqual(len(packs), 3)
+            lecs = client.get("/admin/lectures", headers=hdr).json()["lectures"]
+            self.assertGreaterEqual(len(lecs), 1)
+
+            # Audit log records actions
+            self.assertGreaterEqual(len(ov.json()["audit_logs"]), 1)
+
+        # Lightweight RAG retrieves most relevant note chunk
+        sample_notes = [
+            {"filename": "history.txt", "content": "Ancient empires traded spices along the silk road for centuries."},
+            {"filename": "physics.txt", "content": "Planck constant h equals 6.626e-34 J*s and defines photon energy E = h f."},
+        ]
+        rag_out = main._retrieve_relevant_note_chunks(sample_notes, "What is Planck constant?", max_chars=250)
+        self.assertIn("physics.txt", rag_out)
+        self.assertIn("Planck", rag_out)
+
 
 if __name__ == "__main__":
     unittest.main()
