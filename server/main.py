@@ -169,6 +169,25 @@ class RazorpayVerifyIn(BaseModel):
     razorpay_signature: str
 
 
+class PackItemIn(BaseModel):
+    topic: str
+    url: str = ""
+    tag: str = "Topic"
+
+
+class PackIn(BaseModel):
+    course_code: str = Field(..., min_length=2, max_length=24)
+    title: str = Field(..., min_length=3, max_length=160)
+    branch: str = "CSE"
+    semester: str = "Sem 1"
+    description: str = ""
+    items: list[PackItemIn] = []
+
+
+class PackVerifyIn(BaseModel):
+    verified_by: str = Field(..., min_length=2, max_length=80)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -1420,6 +1439,42 @@ def billing_verify_razorpay(payload: RazorpayVerifyIn, authorization: str | None
         raise HTTPException(status_code=400, detail="Invalid payment signature.")
     updated = db.set_user_plan(user["id"], "pro", payment_ref=payload.razorpay_payment_id)
     return {"verified": True, "user": updated}
+
+
+# ---------------------------------------------------------------------------
+# Update 4: PEC Exam Packs Endpoints
+# ---------------------------------------------------------------------------
+@app.get("/packs")
+def list_exam_packs(branch: str = "", semester: str = ""):
+    return {"packs": db.list_packs(branch=branch, semester=semester)}
+
+
+@app.post("/packs")
+def create_exam_pack(payload: PackIn):
+    pack = db.create_pack(
+        course_code=payload.course_code,
+        title=payload.title,
+        branch=payload.branch,
+        semester=payload.semester,
+        description=payload.description,
+        items=[it.model_dump() for it in payload.items],
+    )
+    return {"pack": pack}
+
+
+@app.post("/packs/{pack_id}/verify")
+def verify_exam_pack(pack_id: int, payload: PackVerifyIn):
+    updated = db.verify_pack(pack_id, payload.verified_by)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Exam pack not found")
+    return {"pack": updated}
+
+
+@app.delete("/packs/{pack_id}")
+def delete_exam_pack(pack_id: int):
+    if not db.delete_pack(pack_id):
+        raise HTTPException(status_code=404, detail="Exam pack not found")
+    return {"deleted": True, "id": pack_id}
 
 
 # ---------------------------------------------------------------------------

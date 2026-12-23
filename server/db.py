@@ -140,6 +140,25 @@ def init_db(db_path: str | None = None) -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS exam_packs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                course_code TEXT NOT NULL,
+                title TEXT NOT NULL,
+                branch TEXT NOT NULL DEFAULT 'CSE',
+                semester TEXT NOT NULL DEFAULT 'Sem 1',
+                description TEXT DEFAULT '',
+                items_json TEXT DEFAULT '[]',
+                verified INTEGER NOT NULL DEFAULT 0,
+                verified_by TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS confusion_opt_in (
+                device_id TEXT PRIMARY KEY,
+                opt_in INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_topics_video ON topics(video_id);
             CREATE INDEX IF NOT EXISTS idx_quizzes_topic ON quizzes(topic_id);
             CREATE INDEX IF NOT EXISTS idx_marks_device_video ON marks(device_id, video_id);
@@ -745,3 +764,207 @@ def set_user_plan(
             (user_id,),
         ).fetchone()
         return dict(row) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Update 4: PEC Exam Packs helpers
+# ---------------------------------------------------------------------------
+_DEFAULT_PEC_PACKS: list[dict[str, Any]] = [
+    {
+        "course_code": "CS101",
+        "title": "Programming & Problem Solving (C/Python)",
+        "branch": "CSE",
+        "semester": "Sem 1",
+        "description": "High-yield recursion, pointers, arrays, and time-complexity lectures mapped to end-sem style questions. Replace links with senior-picked videos.",
+        "items": [
+            {"topic": "Pointers & Memory Layout", "url": "https://www.youtube.com/results?search_query=pointers+in+c+lecture", "tag": "PYQ High"},
+            {"topic": "Recursion & Call Stack", "url": "https://www.youtube.com/results?search_query=recursion+call+stack+explained", "tag": "Mid-Sem"},
+            {"topic": "Sorting & Time Complexity", "url": "https://www.youtube.com/results?search_query=time+complexity+sorting+lecture", "tag": "End-Sem"},
+        ],
+        "verified": 0,
+        "verified_by": "Template — ready for senior verification",
+    },
+    {
+        "course_code": "MA101",
+        "title": "Engineering Mathematics I (Calculus & Matrices)",
+        "branch": "All Branches",
+        "semester": "Sem 1",
+        "description": "Eigenvalues, Taylor series, partial derivatives, and multiple integrals — structured for fast revision.",
+        "items": [
+            {"topic": "Eigenvalues & Cayley-Hamilton", "url": "https://www.youtube.com/results?search_query=cayley+hamilton+theorem+engineering+maths", "tag": "PYQ High"},
+            {"topic": "Taylor & Maclaurin Series", "url": "https://www.youtube.com/results?search_query=taylor+series+engineering+mathematics", "tag": "Mid-Sem"},
+            {"topic": "Jacobian & Double Integrals", "url": "https://www.youtube.com/results?search_query=double+integrals+change+of+order", "tag": "End-Sem"},
+        ],
+        "verified": 0,
+        "verified_by": "Template — ready for senior verification",
+    },
+    {
+        "course_code": "PH101",
+        "title": "Engineering Physics (Optics & Quantum Basics)",
+        "branch": "All Branches",
+        "semester": "Sem 1",
+        "description": "Interference, diffraction, Schrödinger equation, and laser fundamentals curated for PEC first-year revision.",
+        "items": [
+            {"topic": "Michelson Interferometer & Thin Films", "url": "https://www.youtube.com/results?search_query=thin+film+interference+engineering+physics", "tag": "PYQ High"},
+            {"topic": "1D Infinite Potential Well", "url": "https://www.youtube.com/results?search_query=particle+in+a+box+schrodinger+equation", "tag": "Derivation"},
+            {"topic": "He-Ne & Ruby Laser", "url": "https://www.youtube.com/results?search_query=he+ne+laser+working+engineering+physics", "tag": "Short Note"},
+        ],
+        "verified": 0,
+        "verified_by": "Template — ready for senior verification",
+    },
+]
+
+
+def _row_to_pack(row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        items = json.loads(row["items_json"] or "[]")
+    except Exception:
+        items = []
+    return {
+        "id": row["id"],
+        "course_code": row["course_code"],
+        "title": row["title"],
+        "branch": row["branch"],
+        "semester": row["semester"],
+        "description": row["description"] or "",
+        "items": items if isinstance(items, list) else [],
+        "verified": bool(row["verified"]),
+        "verified_by": row["verified_by"] or "",
+        "created_at": row["created_at"],
+    }
+
+
+def ensure_default_packs(db_path: str | None = None) -> None:
+    now = _utc_now()
+    with connect(db_path) as conn:
+        cnt = conn.execute("SELECT COUNT(*) FROM exam_packs").fetchone()[0]
+        if cnt == 0:
+            for p in _DEFAULT_PEC_PACKS:
+                conn.execute(
+                    "INSERT INTO exam_packs (course_code, title, branch, semester, description, items_json, verified, verified_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        p["course_code"],
+                        p["title"],
+                        p["branch"],
+                        p["semester"],
+                        p["description"],
+                        json.dumps(p["items"]),
+                        p["verified"],
+                        p["verified_by"],
+                        now,
+                    ),
+                )
+
+
+def list_packs(branch: str = "", semester: str = "", db_path: str | None = None) -> list[dict[str, Any]]:
+    ensure_default_packs(db_path)
+    clauses: list[str] = []
+    params: list[Any] = []
+    if branch:
+        clauses.append("(LOWER(branch) = LOWER(?) OR branch = 'All Branches')")
+        params.append(branch)
+    if semester:
+        clauses.append("LOWER(semester) = LOWER(?)")
+        params.append(semester)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with connect(db_path) as conn:
+        rows = conn.execute(f"SELECT * FROM exam_packs {where} ORDER BY verified DESC, id ASC", params).fetchall()
+        return [_row_to_pack(r) for r in rows]
+
+
+def create_pack(
+    course_code: str,
+    title: str,
+    branch: str = "CSE",
+    semester: str = "Sem 1",
+    description: str = "",
+    items: list[dict[str, str]] | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    now = _utc_now()
+    clean_items = [
+        {"topic": str(it.get("topic", "")).strip()[:160], "url": str(it.get("url", "")).strip()[:400], "tag": str(it.get("tag", "Topic")).strip()[:40]}
+        for it in (items or [])
+        if str(it.get("topic", "")).strip()
+    ]
+    with connect(db_path) as conn:
+        cur = conn.execute(
+            "INSERT INTO exam_packs (course_code, title, branch, semester, description, items_json, verified, verified_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'Pending senior review', ?)",
+            (course_code.strip().upper()[:24], title.strip()[:160], branch.strip()[:40], semester.strip()[:24], description.strip()[:600], json.dumps(clean_items), now),
+        )
+        row = conn.execute("SELECT * FROM exam_packs WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return _row_to_pack(row)
+
+
+def verify_pack(pack_id: int, verified_by: str, db_path: str | None = None) -> dict[str, Any] | None:
+    with connect(db_path) as conn:
+        conn.execute(
+            "UPDATE exam_packs SET verified = 1, verified_by = ? WHERE id = ?",
+            (verified_by.strip()[:80] or "PEC Senior", pack_id),
+        )
+        row = conn.execute("SELECT * FROM exam_packs WHERE id = ?", (pack_id,)).fetchone()
+        return _row_to_pack(row) if row else None
+
+
+def delete_pack(pack_id: int, db_path: str | None = None) -> bool:
+    with connect(db_path) as conn:
+        cur = conn.execute("DELETE FROM exam_packs WHERE id = ?", (pack_id,))
+        return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# Update 4: Anonymous opt-in Batch Confusion Map helpers
+# ---------------------------------------------------------------------------
+def set_confusion_opt_in(device_id: str, opt_in: bool, db_path: str | None = None) -> dict[str, Any]:
+    now = _utc_now()
+    with connect(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO confusion_opt_in (device_id, opt_in, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(device_id) DO UPDATE SET opt_in = excluded.opt_in, updated_at = excluded.updated_at
+            """,
+            (device_id, 1 if opt_in else 0, now),
+        )
+    return {"device_id": device_id, "opt_in": bool(opt_in), "updated_at": now}
+
+
+def get_confusion_opt_in(device_id: str, db_path: str | None = None) -> bool:
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT opt_in FROM confusion_opt_in WHERE device_id = ?", (device_id,)).fetchone()
+        return bool(row["opt_in"]) if row else False
+
+
+def get_confusion_heatmap(video_id: str, bucket_seconds: int = 30, db_path: str | None = None) -> dict[str, Any]:
+    """Return strictly anonymous aggregated confusion counts across opted-in devices."""
+    bsize = max(10, min(120, int(bucket_seconds or 30)))
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT m.second, m.kind, m.device_id
+            FROM marks m
+            INNER JOIN confusion_opt_in c ON c.device_id = m.device_id
+            WHERE m.video_id = ? AND c.opt_in = 1 AND m.kind IN ('lost', 'wrong', 'doubt')
+            ORDER BY m.second ASC
+            """,
+            (video_id,),
+        ).fetchall()
+
+    buckets: dict[int, dict[str, Any]] = {}
+    contributors: set[str] = set()
+    for r in rows:
+        contributors.add(r["device_id"])
+        start = (int(r["second"]) // bsize) * bsize
+        entry = buckets.setdefault(start, {"start": start, "end": start + bsize, "count": 0, "lost": 0, "wrong": 0, "doubt": 0})
+        entry["count"] += 1
+        entry[r["kind"]] += 1
+
+    ordered = sorted(buckets.values(), key=lambda x: x["start"])
+    return {
+        "video_id": video_id,
+        "bucket_seconds": bsize,
+        "anonymous": True,
+        "opt_in_contributors": len(contributors),
+        "total_signals": sum(b["count"] for b in ordered),
+        "buckets": ordered,
+    }

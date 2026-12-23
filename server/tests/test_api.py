@@ -421,6 +421,35 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertEqual(co.json()["action"], "beta_unlocked")
         self.assertEqual(co.json()["user"]["plan"], "pro")
 
+    def test_14_pec_exam_packs(self):
+        packs = client.get("/packs").json()["packs"]
+        self.assertGreaterEqual(len(packs), 3)
+
+        created = client.post(
+            "/packs",
+            json={
+                "course_code": "EC102",
+                "title": "Digital Electronics Crash Pack",
+                "branch": "ECE",
+                "semester": "Sem 2",
+                "description": "K-Maps, flip-flops, and counters.",
+                "items": [{"topic": "K-Map Simplification", "url": "https://www.youtube.com", "tag": "PYQ High"}],
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        pid = created.json()["pack"]["id"]
+        self.assertFalse(created.json()["pack"]["verified"])
+
+        verified = client.post(f"/packs/{pid}/verify", json={"verified_by": "Harjot Singh"})
+        self.assertEqual(verified.status_code, 200)
+        self.assertTrue(verified.json()["pack"]["verified"])
+
+        filtered = client.get("/packs?branch=ECE&semester=Sem+2").json()["packs"]
+        self.assertTrue(any(p["id"] == pid for p in filtered))
+
+        deleted = client.delete(f"/packs/{pid}")
+        self.assertEqual(deleted.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
