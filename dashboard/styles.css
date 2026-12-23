@@ -308,6 +308,24 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-w
 .footer-links a { color: var(--muted); text-decoration: none; font-weight: 500; }
 .footer-links a:hover { color: var(--text); }
 
+/* Update 4: Pro Hub styles */
+.pro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.pro-span-2 { grid-column: 1 / -1; }
+.pro-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.optin-toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.confusion-chart { display: flex; align-items: flex-end; gap: 6px; min-height: 92px; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); overflow-x: auto; }
+.conf-bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 38px; flex: 1; }
+.conf-bar { width: 100%; max-width: 34px; min-height: 8px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #f59e0b, #ef4444); transition: height 0.35s ease; }
+.conf-lbl { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); }
+.mock-box { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: rgba(255,255,255,0.02); }
+.mock-q { border: 1px solid var(--border); border-radius: 10px; padding: 11px; display: flex; flex-direction: column; gap: 7px; }
+.mock-opt { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.packs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pack-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.02); }
+.pack-badge { font-family: var(--font-mono); font-size: 10px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+.pack-badge.ok { border-color: rgba(16,185,129,0.5); color: #34d399; }
+@media (max-width: 820px) { .pro-grid, .pro-form-grid { grid-template-columns: 1fr; } }
+
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .bento-card, .cbar-got, .cbar-lost, .cbar-wrong, .cbar-doubt, .bar-fill, .r-data { animation: none !important; transition: none !important; }

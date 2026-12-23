@@ -622,6 +622,332 @@ function init() {
   });
 
   loadAll();
+  initProHub();
+}
+
+// ---------------------------------------------------------------------------
+// Update 4: Pro Hub (Login/Billing, PEC Exam Packs, Night-Before Rescue, Confusion Map)
+// ---------------------------------------------------------------------------
+let mockQuestionsData = [];
+let mockTimerHandle = null;
+
+function getAuthToken() {
+  try { return localStorage.getItem("ll-auth-token") || ""; } catch { return ""; }
+}
+function setAuthToken(tok) {
+  try { tok ? localStorage.setItem("ll-auth-token", tok) : localStorage.removeItem("ll-auth-token"); } catch {}
+}
+
+async function authApi(path, method = "GET", body = null) {
+  const headers = { "Content-Type": "application/json" };
+  const tok = getAuthToken();
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+  return data;
+}
+
+function renderAuthState(user, billing) {
+  const badge = document.getElementById("auth-plan-badge");
+  const form = document.getElementById("auth-form");
+  const logged = document.getElementById("auth-logged-in");
+  const label = document.getElementById("auth-user-label");
+  const checkoutBtn = document.getElementById("btn-billing-checkout");
+  if (!badge || !form || !logged) return;
+  if (user) {
+    badge.textContent = user.plan === "pro" ? "PRO" : "FREE";
+    form.hidden = true;
+    logged.hidden = false;
+    label.textContent = `${user.name || user.email} · ${user.email}`;
+    checkoutBtn.hidden = user.plan === "pro";
+    if (billing?.payments_configured) {
+      checkoutBtn.textContent = `Upgrade Pro (₹${billing.price_inr})`;
+    } else {
+      checkoutBtn.textContent = "Unlock Pro Preview (Free)";
+    }
+  } else {
+    badge.textContent = "GUEST";
+    form.hidden = false;
+    logged.hidden = true;
+  }
+}
+
+async function loadAuthStatus() {
+  try {
+    const res = await authApi("/auth/me");
+    renderAuthState(res.user, res.billing);
+  } catch {}
+}
+
+async function loadPacks() {
+  const grid = document.getElementById("packs-grid");
+  if (!grid) return;
+  const branch = document.getElementById("packs-branch-filter")?.value || "";
+  try {
+    const res = await api(`/packs${branch ? `?branch=${encodeURIComponent(branch)}` : ""}`);
+    grid.textContent = "";
+    for (const p of res.packs || []) {
+      const links = el("div", { class: "stack-list" }, (p.items || []).map((it) =>
+        el("div", { class: "list-item" }, [
+          el("span", { text: `${it.topic} ` }),
+          el("a", {
+            class: "ts-link",
+            href: it.url || "https://www.youtube.com",
+            target: "_blank",
+            rel: "noopener",
+            text: `${it.tag || "Open"} ↗`,
+          }),
+        ])
+      ));
+      grid.appendChild(
+        el("div", { class: "pack-card" }, [
+          el("div", { class: "row-between" }, [
+            el("strong", { text: `${p.course_code} · ${p.branch}` }),
+            el("span", { class: `pack-badge ${p.verified ? "ok" : ""}`, text: p.verified ? "Verified" : "Template" }),
+          ]),
+          el("div", { style: { fontWeight: "600" }, text: p.title }),
+          el("p", { class: "muted", style: { fontSize: "12px" }, text: p.description }),
+          el("div", { class: "muted", style: { fontSize: "11px" }, text: p.verified_by || "" }),
+          links,
+        ])
+      );
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function populateConfusionLectures() {
+  const sel = document.getElementById("confusion-lecture-select");
+  if (!sel) return;
+  sel.textContent = "";
+  const lectures = state.summary?.lectures || [];
+  if (!lectures.length) {
+    sel.appendChild(el("option", { value: "", text: "No lectures opened yet" }));
+    return;
+  }
+  for (const l of lectures) {
+    sel.appendChild(el("option", { value: l.video_id, text: l.title }));
+  }
+}
+
+async function loadConfusionMap() {
+  populateConfusionLectures();
+  try {
+    const opt = await api(`/confusion/opt-in?device_id=${encodeURIComponent(state.deviceId)}`);
+    const toggle = document.getElementById("confusion-optin-toggle");
+    if (toggle) toggle.checked = Boolean(opt.opt_in);
+  } catch {}
+  const vid = document.getElementById("confusion-lecture-select")?.value;
+  const chart = document.getElementById("confusion-chart");
+  const meta = document.getElementById("confusion-meta");
+  if (!chart || !meta) return;
+  chart.textContent = "";
+  if (!vid) {
+    meta.textContent = "Open a YouTube lecture first to see anonymous confusion spikes.";
+    return;
+  }
+  try {
+    const res = await api(`/confusion/${encodeURIComponent(vid)}`);
+    meta.textContent = `${res.total_signals} anonymous signal(s) from ${res.opt_in_contributors} opted-in student(s) · 30s buckets`;
+    if (!res.buckets?.length) {
+      chart.appendChild(el("span", { class: "muted", style: { fontSize: "12px" }, text: "No confusion spikes recorded yet. Opt in and mark Lost/Doubt while watching." }));
+      return;
+    }
+    const maxCnt = Math.max(...res.buckets.map((b) => b.count), 1);
+    for (const b of res.buckets) {
+      const h = Math.max(12, Math.round((b.count / maxCnt) * 72));
+      chart.appendChild(
+        el("a", {
+          class: "conf-bar-col",
+          href: `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&t=${b.start}s`,
+          target: "_blank",
+          rel: "noopener",
+          title: `${fmtTime(b.start)} — ${b.count} signal(s) (Lost: ${b.lost}, Wrong: ${b.wrong}, Doubt: ${b.doubt})`,
+          style: { textDecoration: "none" },
+        }, [
+          el("div", { class: "conf-bar", style: { height: `${h}px` } }),
+          el("span", { class: "conf-lbl", text: fmtTime(b.start) }),
+        ])
+      );
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function runRescuePlan() {
+  const hours = Number(document.getElementById("rescue-hours")?.value || 4);
+  const wrap = document.getElementById("rescue-plan-list");
+  if (!wrap) return;
+  try {
+    const res = await api("/rescue/plan", {
+      method: "POST",
+      body: JSON.stringify({ device_id: state.deviceId, hours_available: hours }),
+    });
+    wrap.textContent = "";
+    for (const b of res.blocks || []) {
+      wrap.appendChild(
+        el("div", { class: "list-item" }, [
+          el("div", {}, [
+            el("strong", { text: `${b.start_min}–${b.end_min} min · ${b.title}` }),
+            el("div", { class: "muted", text: `${b.lecture_title} · ${b.reason} (${b.minutes}m)` }),
+          ]),
+          b.video_id
+            ? el("a", {
+                class: "ts-link",
+                href: `https://www.youtube.com/watch?v=${encodeURIComponent(b.video_id)}&t=${b.timestamp}s`,
+                target: "_blank",
+                rel: "noopener",
+                text: `▶ ${fmtTime(b.timestamp)}`,
+              })
+            : el("span", { class: "pack-badge ok", text: "Mock Test" }),
+        ])
+      );
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function startRescueMock() {
+  const box = document.getElementById("rescue-mock-box");
+  const qWrap = document.getElementById("mock-questions");
+  const timerEl = document.getElementById("mock-timer");
+  const scoreEl = document.getElementById("mock-score");
+  if (!box || !qWrap) return;
+  try {
+    const res = await api("/rescue/mock", {
+      method: "POST",
+      body: JSON.stringify({ device_id: state.deviceId, question_count: 5 }),
+    });
+    mockQuestionsData = res.questions || [];
+    qWrap.textContent = "";
+    scoreEl.textContent = "";
+    mockQuestionsData.forEach((q, idx) => {
+      const card = el("div", { class: "mock-q", "data-qidx": String(idx) }, [
+        el("strong", { text: `Q${idx + 1}. ${q.question}` }),
+        el("div", { class: "muted", style: { fontSize: "11.5px" }, text: `${q.topic_title} · ${q.lecture_title}` }),
+        ...(q.options || []).map((opt, oi) =>
+          el("label", { class: "mock-opt" }, [
+            el("input", { type: "radio", name: `mock-q-${idx}`, value: String(oi) }),
+            el("span", { text: opt }),
+          ])
+        ),
+      ]);
+      qWrap.appendChild(card);
+    });
+    box.hidden = false;
+    clearInterval(mockTimerHandle);
+    let secsLeft = (res.duration_minutes || 10) * 60;
+    const tick = () => {
+      timerEl.textContent = fmtTime(secsLeft);
+      if (secsLeft <= 0) { clearInterval(mockTimerHandle); toast("Mock time is up! Grade your test."); }
+      secsLeft = Math.max(0, secsLeft - 1);
+    };
+    tick();
+    mockTimerHandle = setInterval(tick, 1000);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function gradeRescueMock() {
+  if (!mockQuestionsData.length) return;
+  clearInterval(mockTimerHandle);
+  let correct = 0;
+  mockQuestionsData.forEach((q, idx) => {
+    const checked = document.querySelector(`input[name="mock-q-${idx}"]:checked`);
+    const card = document.querySelector(`.mock-q[data-qidx="${idx}"]`);
+    const picked = checked ? Number(checked.value) : -1;
+    const isOk = picked === Number(q.answer);
+    if (isOk) correct++;
+    if (card && !card.querySelector(".mock-feedback")) {
+      card.appendChild(
+        el("div", { class: "row-between mock-feedback", style: { fontSize: "12px", marginTop: "4px" } }, [
+          el("span", { style: { color: isOk ? "#34d399" : "#f87171" }, text: isOk ? "Correct!" : `Answer: ${q.options?.[q.answer] || ""}` }),
+          el("a", {
+            class: "ts-link",
+            href: `https://www.youtube.com/watch?v=${encodeURIComponent(q.video_id)}&t=${q.start || 0}s`,
+            target: "_blank",
+            rel: "noopener",
+            text: `Replay ${fmtTime(q.start || 0)}`,
+          }),
+        ])
+      );
+    }
+  });
+  document.getElementById("mock-score").textContent = `Score: ${correct} / ${mockQuestionsData.length}`;
+}
+
+function initProHub() {
+  const proTab = document.getElementById("tab-pro");
+  if (proTab) {
+    proTab.addEventListener("click", () => {
+      loadAuthStatus();
+      loadPacks();
+      loadConfusionMap();
+    });
+  }
+  document.getElementById("btn-auth-signup")?.addEventListener("click", async () => {
+    const email = document.getElementById("auth-email").value.trim();
+    const password = document.getElementById("auth-password").value;
+    const name = document.getElementById("auth-name").value.trim();
+    try {
+      const res = await authApi("/auth/signup", "POST", { email, password, name });
+      setAuthToken(res.token);
+      renderAuthState(res.user, res.billing);
+      toast("Account created!");
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("btn-auth-login")?.addEventListener("click", async () => {
+    const email = document.getElementById("auth-email").value.trim();
+    const password = document.getElementById("auth-password").value;
+    try {
+      const res = await authApi("/auth/login", "POST", { email, password });
+      setAuthToken(res.token);
+      renderAuthState(res.user, res.billing);
+      toast("Signed in!");
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("btn-auth-logout")?.addEventListener("click", () => {
+    setAuthToken("");
+    renderAuthState(null, null);
+    toast("Signed out");
+  });
+  document.getElementById("btn-billing-checkout")?.addEventListener("click", async () => {
+    try {
+      const res = await authApi("/billing/checkout", "POST");
+      if (res.action === "redirect" && res.url) {
+        window.open(res.url, "_blank", "noopener");
+      } else if (res.action === "beta_unlocked") {
+        renderAuthState(res.user, res.billing);
+        toast(res.message || "Pro preview unlocked!");
+      } else {
+        toast("Payment gateway configured — ready for Razorpay checkout SDK.");
+      }
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("confusion-optin-toggle")?.addEventListener("change", async (e) => {
+    try {
+      await api("/confusion/opt-in", {
+        method: "POST",
+        body: JSON.stringify({ device_id: state.deviceId, opt_in: e.target.checked }),
+      });
+      toast(e.target.checked ? "Opted in anonymously" : "Opted out");
+      loadConfusionMap();
+    } catch (err) { toast(err.message); }
+  });
+  document.getElementById("btn-confusion-load")?.addEventListener("click", loadConfusionMap);
+  document.getElementById("btn-packs-reload")?.addEventListener("click", loadPacks);
+  document.getElementById("btn-rescue-plan")?.addEventListener("click", runRescuePlan);
+  document.getElementById("btn-rescue-mock")?.addEventListener("click", startRescueMock);
+  document.getElementById("btn-mock-submit")?.addEventListener("click", gradeRescueMock);
 }
 
 document.addEventListener("DOMContentLoaded", init);

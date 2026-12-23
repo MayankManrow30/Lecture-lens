@@ -37,6 +37,7 @@
         <button type="button" role="tab" id="tab-planner" aria-selected="false" data-panel="panel-planner">Exam Match</button>
         <button type="button" role="tab" id="tab-revise" aria-selected="false" data-panel="panel-revise">Revise</button>
         <button type="button" role="tab" id="tab-search" aria-selected="false" data-panel="panel-search">Search</button>
+        <button type="button" role="tab" id="tab-pro" aria-selected="false" data-panel="panel-pro">Pro Hub</button>
         <button type="button" role="tab" id="tab-settings" aria-selected="false" data-panel="panel-settings">Settings</button>
       </nav>
 
@@ -336,6 +337,112 @@
           <button type="submit" class="btn btn-white btn-sm">Search</button>
         </form>
         <div id="search-results" class="stack-list"></div>
+      </div>
+    </section>
+
+    <!-- PRO HUB PANEL (Update 4: Login/Billing, PEC Exam Packs, Night-Before Rescue, Batch Confusion Map) -->
+    <section id="panel-pro" role="tabpanel" aria-labelledby="tab-pro" hidden>
+      <div class="pro-grid">
+        <!-- 1. Account & Pro Access -->
+        <article class="bento-card stack">
+          <div class="row-between">
+            <div>
+              <span class="micro-pill">UPDATE 4 · ACCOUNT &amp; PRO</span>
+              <h2 style="margin-top:6px">Login &amp; Pro Access</h2>
+            </div>
+            <span id="auth-plan-badge" class="status-chip">GUEST</span>
+          </div>
+          <p class="muted" id="auth-status-text">Sign in or create an account to save your Pro status. Payments stay in free-beta preview mode until Razorpay keys are set on Railway.</p>
+          <form id="auth-form" class="pro-form-grid">
+            <input id="auth-name" class="input" type="text" placeholder="Full name (for signup)">
+            <input id="auth-email" class="input" type="email" required placeholder="you@pec.edu.in">
+            <input id="auth-password" class="input" type="password" required minlength="6" placeholder="Password (6+ chars)">
+            <div class="row">
+              <button type="button" id="btn-auth-login" class="btn btn-ghost btn-sm">Sign In</button>
+              <button type="button" id="btn-auth-signup" class="btn btn-white btn-sm">Create Account</button>
+            </div>
+          </form>
+          <div id="auth-logged-in" class="row-between" hidden>
+            <span id="auth-user-label" class="muted"></span>
+            <div class="row">
+              <button type="button" id="btn-billing-checkout" class="btn btn-white btn-sm">Unlock Pro Preview</button>
+              <button type="button" id="btn-auth-logout" class="btn btn-ghost btn-sm">Sign Out</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- 2. Batch Confusion Map (Anonymous Opt-In) -->
+        <article class="bento-card stack">
+          <div class="row-between">
+            <div>
+              <span class="micro-pill">ANONYMOUS · OPT-IN</span>
+              <h2 style="margin-top:6px">Batch Confusion Map</h2>
+            </div>
+            <label class="optin-toggle">
+              <input type="checkbox" id="confusion-optin-toggle">
+              <span>Share anonymously</span>
+            </label>
+          </div>
+          <p class="muted">Aggregates <strong>Lost / Wrong / Doubt</strong> marks into 30-second buckets across opted-in classmates. Emails, names, and device IDs are never exposed.</p>
+          <div class="row">
+            <select id="confusion-lecture-select" class="input" aria-label="Select lecture for confusion map"></select>
+            <button type="button" id="btn-confusion-load" class="btn btn-ghost btn-sm">View Map</button>
+          </div>
+          <div id="confusion-chart" class="confusion-chart"></div>
+          <div id="confusion-meta" class="muted" style="font-size:12px"></div>
+        </article>
+
+        <!-- 3. Night-Before Rescue -->
+        <article class="bento-card stack pro-span-2">
+          <div class="row-between">
+            <div>
+              <span class="micro-pill">TIMED PLAN + MOCK TEST</span>
+              <h2 style="margin-top:6px">Night-Before Rescue</h2>
+            </div>
+            <div class="row">
+              <select id="rescue-hours" class="input" style="width:auto" aria-label="Hours available">
+                <option value="2">2 hours</option>
+                <option value="4" selected>4 hours</option>
+                <option value="6">6 hours</option>
+                <option value="8">8 hours</option>
+              </select>
+              <button type="button" id="btn-rescue-plan" class="btn btn-white btn-sm">Build Rescue Plan</button>
+              <button type="button" id="btn-rescue-mock" class="btn btn-ghost btn-sm">Start Mock Test</button>
+            </div>
+          </div>
+          <div id="rescue-plan-list" class="stack-list"></div>
+          <div id="rescue-mock-box" class="mock-box" hidden>
+            <div class="row-between">
+              <strong id="mock-title">Timed Mock Test</strong>
+              <span id="mock-timer" class="ts-link">--:--</span>
+            </div>
+            <div id="mock-questions" class="stack-list"></div>
+            <div class="row-between">
+              <span id="mock-score" class="muted"></span>
+              <button type="button" id="btn-mock-submit" class="btn btn-white btn-sm">Grade Mock Test</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- 4. PEC Exam Packs -->
+        <article class="bento-card stack pro-span-2">
+          <div class="row-between">
+            <div>
+              <span class="micro-pill">COURSE-WISE REVISION</span>
+              <h2 style="margin-top:6px">PEC Exam Packs</h2>
+            </div>
+            <div class="row">
+              <select id="packs-branch-filter" class="input" style="width:auto" aria-label="Filter by branch">
+                <option value="">All Branches</option>
+                <option value="CSE">CSE</option>
+                <option value="ECE">ECE</option>
+                <option value="ME">ME</option>
+              </select>
+              <button type="button" id="btn-packs-reload" class="btn btn-ghost btn-sm">Filter</button>
+            </div>
+          </div>
+          <div id="packs-grid" class="packs-grid"></div>
+        </article>
       </div>
     </section>
 
