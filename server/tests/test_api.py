@@ -356,13 +356,36 @@ class TestLectureLensAPI(unittest.TestCase):
             self.assertLess(len(fmin_js), len(raw_content_js))
             self.assertNotIn(b"/*", fmin_js)
 
-        # Verify Safari/Mac ZIP also uses minified content
+        # Verify Safari/Mac ZIP also uses minified content & includes bash launcher
         sz = client.get("/download/safari")
         self.assertEqual(sz.status_code, 200)
         with zipfile.ZipFile(io.BytesIO(sz.content)) as z:
             smin_js = z.read("extension/content.js")
             self.assertLess(len(smin_js), len(raw_content_js))
             self.assertNotIn(b"/*", smin_js)
+            self.assertIn("run-lecturelens.sh", z.namelist())
+
+        # Verify Chrome/Edge ZIP bundles both Unix and Windows launchers
+        with zipfile.ZipFile(io.BytesIO(zp.content)) as z:
+            self.assertIn("run-lecturelens.sh", z.namelist())
+            self.assertIn("run-lecturelens.ps1", z.namelist())
+
+        # Verify terminal installer endpoints
+        sh = client.get("/script/install.sh")
+        self.assertEqual(sh.status_code, 200)
+        self.assertIn("safari-web-extension-converter", sh.text)
+        self.assertIn("--load-extension=", sh.text)
+
+        ps = client.get("/script/install.ps1")
+        self.assertEqual(ps.status_code, 200)
+        self.assertIn("msedge.exe", ps.text)
+        self.assertIn("--load-extension=", ps.text)
+
+        # Verify How to Use & Terminal Run drawer exists on /install
+        inst = client.get("/install")
+        self.assertIn("How to Use &amp; Run via Terminal", inst.text)
+        self.assertIn("/script/install.sh", inst.text)
+        self.assertIn("/script/install.ps1", inst.text)
 
 
 if __name__ == "__main__":

@@ -232,6 +232,236 @@ def get_store_links():
     }
 
 
+def _build_unix_launcher_script(base_url: str = "https://lecture-lens-production-090b8775.up.railway.app") -> str:
+    return f"""#!/usr/bin/env bash
+set -euo pipefail
+
+# LectureLens Terminal Launcher (macOS & Linux)
+# Usage:
+#   bash run-lecturelens.sh [chrome|edge|brave|chromium|firefox|safari]
+#   curl -fsSL {base_url}/script/install.sh | bash -s -- chrome
+
+BROWSER="${{1:-edge}}"
+BASE_URL="${{LL_BASE_URL:-{base_url}}}"
+SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]:-$PWD}}")" 2>/dev/null && pwd || pwd)"
+OS="$(uname -s)"
+
+print_usage() {{
+  echo "Supported browsers: chrome, edge, brave, chromium, firefox, safari"
+}}
+
+case "$BROWSER" in
+  firefox)
+    DEST="$HOME/.lecturelens/firefox"
+    mkdir -p "$DEST"
+    if [ -f "$SCRIPT_DIR/manifest.json" ] && grep -q '"gecko"' "$SCRIPT_DIR/manifest.json" 2>/dev/null; then
+      cp -R "$SCRIPT_DIR"/. "$DEST"/
+    else
+      TMP_ZIP="$(mktemp /tmp/ll-firefox-XXXXXX.zip)"
+      echo "Downloading LectureLens for Firefox..."
+      curl -fsSL "$BASE_URL/download/firefox" -o "$TMP_ZIP"
+      rm -rf "$DEST" && mkdir -p "$DEST"
+      unzip -q "$TMP_ZIP" -d "$DEST"
+      rm -f "$TMP_ZIP"
+    fi
+    echo "Extracted to: $DEST/manifest.json"
+    echo "NOTE: Release Firefox blocks silent unsigned installs."
+    echo "In the opened tab, click 'Load Temporary Add-on...' and select:"
+    echo "  $DEST/manifest.json"
+    if [ "$OS" = "Darwin" ]; then
+      open -a "Firefox" "about:debugging#/runtime/this-firefox" 2>/dev/null || open "about:debugging#/runtime/this-firefox" || true
+    else
+      firefox "about:debugging#/runtime/this-firefox" >/dev/null 2>&1 &
+    fi
+    ;;
+
+  safari)
+    if [ "$OS" != "Darwin" ]; then
+      echo "Safari is only available on macOS. Try: bash $0 edge  (or chrome / firefox)"
+      exit 1
+    fi
+    DEST="$HOME/.lecturelens/safari"
+    mkdir -p "$DEST"
+    if [ -f "$SCRIPT_DIR/extension/manifest.json" ]; then
+      SRC_EXT="$SCRIPT_DIR/extension"
+    elif [ -f "$SCRIPT_DIR/manifest.json" ]; then
+      SRC_EXT="$SCRIPT_DIR"
+    else
+      TMP_ZIP="$(mktemp /tmp/ll-safari-XXXXXX.zip)"
+      echo "Downloading LectureLens Mac/Safari bundle..."
+      curl -fsSL "$BASE_URL/download/safari" -o "$TMP_ZIP"
+      rm -rf "$DEST" && mkdir -p "$DEST"
+      unzip -q "$TMP_ZIP" -d "$DEST"
+      rm -f "$TMP_ZIP"
+      SRC_EXT="$DEST/extension"
+    fi
+    if command -v xcrun >/dev/null 2>&1 && xcrun --find safari-web-extension-converter >/dev/null 2>&1; then
+      OUT_PROJ="$HOME/LectureLensSafari"
+      rm -rf "$OUT_PROJ"
+      echo "Converting extension for native Safari (free local Xcode project)..."
+      xcrun safari-web-extension-converter "$SRC_EXT" --project-location "$OUT_PROJ" --app-name "LectureLens" --bundle-identifier "app.pixeltitans.lecturelens" --no-prompt --force
+      echo "Done! Press Run (Play) in Xcode, then enable LectureLens in Safari -> Settings -> Extensions."
+      open -a Xcode "$OUT_PROJ" 2>/dev/null || open "$OUT_PROJ"
+    else
+      echo "Xcode Command Line Tools / Xcode is required to build a native Safari extension locally."
+      echo "Install free Xcode from the Mac App Store, OR run instantly in Edge/Brave/Chrome:"
+      echo "  curl -fsSL $BASE_URL/script/install.sh | bash -s -- edge"
+      exit 1
+    fi
+    ;;
+
+  chrome|edge|brave|chromium)
+    DEST="$HOME/.lecturelens/extension"
+    PROFILE="$HOME/.lecturelens/profile-$BROWSER"
+    mkdir -p "$DEST" "$PROFILE"
+    if [ -f "$SCRIPT_DIR/manifest.json" ]; then
+      cp -R "$SCRIPT_DIR"/. "$DEST"/
+    elif [ -f "$SCRIPT_DIR/extension/manifest.json" ]; then
+      cp -R "$SCRIPT_DIR/extension"/. "$DEST"/
+    else
+      TMP_ZIP="$(mktemp /tmp/ll-ext-XXXXXX.zip)"
+      echo "Downloading LectureLens extension..."
+      curl -fsSL "$BASE_URL/download/extension" -o "$TMP_ZIP"
+      rm -rf "$DEST" && mkdir -p "$DEST"
+      unzip -q "$TMP_ZIP" -d "$DEST"
+      rm -f "$TMP_ZIP"
+    fi
+
+    BIN=""
+    if [ "$OS" = "Darwin" ]; then
+      case "$BROWSER" in
+        chrome) BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ;;
+        edge) BIN="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" ;;
+        brave) BIN="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" ;;
+        chromium) BIN="/Applications/Chromium.app/Contents/MacOS/Chromium" ;;
+      esac
+    else
+      case "$BROWSER" in
+        chrome) BIN="$(command -v google-chrome || command -v google-chrome-stable || true)" ;;
+        edge) BIN="$(command -v microsoft-edge || command -v microsoft-edge-stable || true)" ;;
+        brave) BIN="$(command -v brave-browser || command -v brave || true)" ;;
+        chromium) BIN="$(command -v chromium || command -v chromium-browser || true)" ;;
+      esac
+    fi
+
+    if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+      echo "Could not find $BROWSER on this machine."
+      echo "Extension folder is ready at: $DEST"
+      echo "Open your browser's Extensions page -> Enable Developer Mode -> Load unpacked -> select $DEST"
+      exit 1
+    fi
+
+    echo "Launching $BROWSER with LectureLens loaded from: $DEST"
+    echo "(Tip: If Chrome 137+ hides --load-extension, run with 'edge', 'brave', or 'chromium'.)"
+    "$BIN" --user-data-dir="$PROFILE" --load-extension="$DEST" "https://www.youtube.com" >/dev/null 2>&1 &
+    ;;
+
+  *)
+    print_usage
+    exit 1
+    ;;
+esac
+"""
+
+
+def _build_windows_launcher_script(base_url: str = "https://lecture-lens-production-090b8775.up.railway.app") -> str:
+    return f"""param(
+  [ValidateSet("chrome","edge","brave","firefox")]
+  [string]$Browser = "edge"
+)
+
+# LectureLens Terminal Launcher (Windows PowerShell)
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File .\\run-lecturelens.ps1 -Browser edge
+#   $env:LL_BROWSER="edge"; irm {base_url}/script/install.ps1 | iex
+
+$ErrorActionPreference = "Stop"
+if ($env:LL_BROWSER) {{ $Browser = $env:LL_BROWSER.ToLower() }}
+$BaseUrl = if ($env:LL_BASE_URL) {{ $env:LL_BASE_URL }} else {{ "{base_url}" }}
+$Root = Join-Path $env:LOCALAPPDATA "LectureLens"
+New-Item -ItemType Directory -Force -Path $Root | Out-Null
+
+$ScriptDir = if ($PSScriptRoot) {{ $PSScriptRoot }} else {{ (Get-Location).Path }}
+
+if ($Browser -eq "firefox") {{
+  $Dest = Join-Path $Root "firefox"
+  if (Test-Path $Dest) {{ Remove-Item $Dest -Recurse -Force }}
+  New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+  $ZipPath = Join-Path $env:TEMP "ll-firefox.zip"
+  Write-Host "Downloading LectureLens for Firefox..."
+  Invoke-WebRequest -Uri "$BaseUrl/download/firefox" -OutFile $ZipPath
+  Expand-Archive -Path $ZipPath -DestinationPath $Dest -Force
+  Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+  $Manifest = Join-Path $Dest "manifest.json"
+  Write-Host "Extracted! In Firefox click 'Load Temporary Add-on...' and select: $Manifest"
+  $FfExe = @("$env:ProgramFiles\\Mozilla Firefox\\firefox.exe", "${{env:ProgramFiles(x86)}}\\Mozilla Firefox\\firefox.exe") | Where-Object {{ Test-Path $_ }} | Select-Object -First 1
+  if ($FfExe) {{ Start-Process $FfExe "about:debugging#/runtime/this-firefox" }}
+  exit 0
+}}
+
+$Dest = Join-Path $Root "extension"
+$Profile = Join-Path $Root "profile-$Browser"
+if (Test-Path $Dest) {{ Remove-Item $Dest -Recurse -Force }}
+New-Item -ItemType Directory -Force -Path $Dest | Out-Null
+New-Item -ItemType Directory -Force -Path $Profile | Out-Null
+
+$LocalManifest = Join-Path $ScriptDir "manifest.json"
+if (Test-Path $LocalManifest) {{
+  Copy-Item -Path (Join-Path $ScriptDir "*") -Destination $Dest -Recurse -Force
+}} else {{
+  $ZipPath = Join-Path $env:TEMP "ll-extension.zip"
+  Write-Host "Downloading LectureLens extension..."
+  Invoke-WebRequest -Uri "$BaseUrl/download/extension" -OutFile $ZipPath
+  Expand-Archive -Path $ZipPath -DestinationPath $Dest -Force
+  Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+}}
+
+$Candidates = switch ($Browser) {{
+  "edge"   {{ @("$env:ProgramFiles\\Microsoft\\Edge\\Application\\msedge.exe", "${{env:ProgramFiles(x86)}}\\Microsoft\\Edge\\Application\\msedge.exe") }}
+  "chrome" {{ @("$env:ProgramFiles\\Google\\Chrome\\Application\\chrome.exe", "${{env:ProgramFiles(x86)}}\\Google\\Chrome\\Application\\chrome.exe", "$env:LOCALAPPDATA\\Google\\Chrome\\Application\\chrome.exe") }}
+  "brave"  {{ @("$env:ProgramFiles\\BraveSoftware\\Brave-Browser\\Application\\brave.exe", "$env:LOCALAPPDATA\\BraveSoftware\\Brave-Browser\\Application\\brave.exe") }}
+}}
+$Exe = $Candidates | Where-Object {{ Test-Path $_ }} | Select-Object -First 1
+if (-not $Exe) {{
+  Write-Host "Could not find $Browser. Load unpacked manually from: $Dest"
+  exit 1
+}}
+Write-Host "Launching $Browser with LectureLens from: $Dest"
+Start-Process -FilePath $Exe -ArgumentList "--user-data-dir=`"$Profile`"", "--load-extension=`"$Dest`"", "https://www.youtube.com"
+"""
+
+
+def _write_exec_zip_entry(zf, name: str, content: str) -> None:
+    import zipfile
+
+    info = zipfile.ZipInfo(name)
+    info.create_system = 3  # Unix permissions
+    info.external_attr = 0o755 << 16
+    zf.writestr(info, content.encode("utf-8"))
+
+
+@app.get("/script/install.sh", include_in_schema=False)
+def serve_unix_installer():
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(
+        content=_build_unix_launcher_script(),
+        media_type="text/x-shellscript; charset=utf-8",
+        headers={"Content-Disposition": 'inline; filename="run-lecturelens.sh"'},
+    )
+
+
+@app.get("/script/install.ps1", include_in_schema=False)
+def serve_windows_installer():
+    from fastapi.responses import PlainTextResponse
+
+    return PlainTextResponse(
+        content=_build_windows_launcher_script(),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'inline; filename="run-lecturelens.ps1"'},
+    )
+
+
 @app.get("/download/extension", include_in_schema=False)
 def download_extension():
     """Dynamically build and stream the protected minified lecturelens-extension.zip."""
@@ -253,6 +483,8 @@ def download_extension():
             if rel.name.startswith(".") or ".env" in rel_str or "CHROMEWEBSTORE" in rel_str:
                 continue
             zf.write(file_path, arcname=rel_str)
+        _write_exec_zip_entry(zf, "run-lecturelens.sh", _build_unix_launcher_script())
+        zf.writestr("run-lecturelens.ps1", _build_windows_launcher_script())
     buf.seek(0)
     return StreamingResponse(
         buf,
@@ -304,6 +536,8 @@ def download_firefox_extension():
             "4. For permanent 1-click direct install: publish this ZIP free ($0) at https://addons.mozilla.org/developers/\n"
             "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran)\n",
         )
+        _write_exec_zip_entry(zf, "run-lecturelens.sh", _build_unix_launcher_script())
+        zf.writestr("run-lecturelens.ps1", _build_windows_launcher_script())
     buf.seek(0)
     return StreamingResponse(
         buf,
@@ -348,6 +582,7 @@ def download_safari_mac_bundle():
             "     Running locally on your own Mac is 100% free ($0).\n"
             "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Harjot Singh, Japsimran)\n",
         )
+        _write_exec_zip_entry(zf, "run-lecturelens.sh", _build_unix_launcher_script())
     buf.seek(0)
     return StreamingResponse(
         buf,

@@ -285,6 +285,80 @@ h1 {
 .cta-teal { background: var(--teal); color: #fff; }
 .cta-soft { background: rgba(251,250,246,0.92); border: 1px solid var(--line); color: var(--ink); }
 
+/* ---------- How to Use & Terminal Run Drawer ---------- */
+#guideBackdrop {
+  position: fixed; inset: 0; z-index: 120;
+  background: rgba(20,20,20,0.28); backdrop-filter: blur(4px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .28s var(--out), visibility .28s;
+}
+#guideBackdrop.on { opacity: 1; visibility: visible; pointer-events: auto; }
+#guideDrawer {
+  position: fixed; top: 18px; right: 18px; bottom: 18px; z-index: 130;
+  width: min(560px, calc(100vw - 36px));
+  background: #fbfaf6; border: 1px solid var(--line); border-radius: 22px;
+  box-shadow: 0 32px 80px -24px rgba(28,22,14,0.42);
+  display: flex; flex-direction: column; overflow: hidden;
+  transform: translateX(calc(100% + 28px));
+  transition: transform .42s var(--out);
+}
+#guideDrawer.on { transform: none; }
+.gd-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 20px 22px 14px; border-bottom: 1px solid var(--line);
+}
+.gd-head h2 { font-family: "Inter Tight", sans-serif; font-size: 22px; letter-spacing: -0.03em; line-height: 1.05; }
+.gd-head p { font-size: 12.5px; color: var(--mute); margin-top: 4px; }
+.gd-close {
+  width: 34px; height: 34px; border-radius: 99px; border: 1px solid var(--line);
+  display: grid; place-items: center; background: #fff; flex: none;
+}
+.gd-close:hover { background: var(--ink); color: var(--cream); }
+.gd-body { padding: 18px 22px 26px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.gd-section-label {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); margin-bottom: 7px;
+}
+.gd-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.gd-tab {
+  height: 31px; padding: 0 13px; border-radius: 99px;
+  border: 1px solid var(--line); background: #fff;
+  font-size: 12.5px; font-weight: 600; transition: all .2s var(--out);
+}
+.gd-tab:hover { border-color: var(--ink); }
+.gd-tab.on { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+.gd-tab.br.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.gd-card {
+  background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;
+}
+.gd-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gd-card-top b { font-size: 13px; font-weight: 600; }
+.gd-copy {
+  height: 26px; padding: 0 10px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--cream);
+  font-size: 11.5px; font-weight: 600;
+}
+.gd-copy:hover { background: var(--ink); color: var(--cream); }
+.gd-code {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; line-height: 1.5;
+  background: #141414; color: #f4f1ea; border-radius: 10px;
+  padding: 11px 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+  user-select: all;
+}
+.gd-note { font-size: 12px; color: var(--mute); line-height: 1.48; }
+.gd-steps { display: grid; gap: 8px; }
+.gd-step {
+  display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start;
+  padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  font-size: 12.5px; line-height: 1.45;
+}
+.gd-step span {
+  width: 22px; height: 22px; border-radius: 99px; background: rgba(15,118,110,0.12);
+  color: var(--teal); font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700;
+  display: grid; place-items: center;
+}
+
 #chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .chip {
   height: 33px; padding: 0 14px; border-radius: 99px;
@@ -494,6 +568,7 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
 <div id="meta"><b>12</b> feature books · <b>3</b> phases<br>Cached backend · Zero wasted tokens</div>
 
 <div id="topRight">
+  <button class="top-pill" id="guideBtnTop" type="button" title="How to use &amp; run via Terminal">⌘ <span class="t">How to Use</span></button>
   <button class="top-pill" id="replayIntroBtn" type="button" title="Replay 3s intro">↻ <span class="t">Intro</span></button>
   <a class="top-pill" href="/dashboard"><span class="t">Dashboard →</span></a>
   <button class="top-pill" id="shelfBtn" type="button"><span class="t">My Shelf</span><span class="n" id="shelfN">0</span></button>
@@ -510,6 +585,7 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
   <div class="browser-row" aria-label="Other install options">
     <a class="br-pill" href="/download/extension">Chrome (.zip)</a>
     <a class="br-pill" href="/download/safari">Mac / Safari</a>
+    <button class="br-pill" id="guideBtnHero" type="button">⌘ Run via Terminal / Guide</button>
     <a class="br-pill" href="/dashboard">Student Dashboard →</a>
   </div>
   <div id="chips"></div>
@@ -546,6 +622,62 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
 
 <div id="tip"></div>
 <div id="toast"></div>
+
+<!-- ==================== HOW TO USE & TERMINAL RUN DRAWER ==================== -->
+<div id="guideBackdrop" aria-hidden="true"></div>
+<aside id="guideDrawer" aria-label="How to use and run LectureLens via Terminal">
+  <div class="gd-head">
+    <div>
+      <h2>How to Use &amp; Run via Terminal</h2>
+      <p>Download the ZIP or launch directly from Terminal on macOS, Windows, or Linux.</p>
+    </div>
+    <button class="gd-close" id="guideClose" type="button" aria-label="Close guide">✕</button>
+  </div>
+  <div class="gd-body">
+    <div>
+      <div class="gd-section-label">1. Select Your OS</div>
+      <div class="gd-tabs" id="osTabs">
+        <button class="gd-tab on" data-os="mac" type="button">macOS</button>
+        <button class="gd-tab" data-os="windows" type="button">Windows</button>
+        <button class="gd-tab" data-os="linux" type="button">Linux</button>
+      </div>
+    </div>
+    <div>
+      <div class="gd-section-label">2. Select Your Browser</div>
+      <div class="gd-tabs" id="brTabs">
+        <button class="gd-tab br on" data-br="edge" type="button">Edge</button>
+        <button class="gd-tab br" data-br="chrome" type="button">Chrome</button>
+        <button class="gd-tab br" data-br="firefox" type="button">Firefox</button>
+        <button class="gd-tab br" data-br="safari" type="button">Safari</button>
+      </div>
+    </div>
+    <div class="gd-card">
+      <div class="gd-card-top">
+        <b>Option A · One-Line Terminal Launch</b>
+        <button class="gd-copy" id="copyOneLiner" type="button">Copy</button>
+      </div>
+      <pre class="gd-code" id="oneLinerCode"></pre>
+      <div class="gd-note" id="guideBrowserNote"></div>
+    </div>
+    <div class="gd-card">
+      <div class="gd-card-top">
+        <b>Option B · After Downloading the ZIP</b>
+        <button class="gd-copy" id="copyZipCmd" type="button">Copy</button>
+      </div>
+      <pre class="gd-code" id="zipCmdCode"></pre>
+      <div class="gd-note">Every ZIP from this site now bundles <code>run-lecturelens.sh</code> (macOS/Linux) and <code>run-lecturelens.ps1</code> (Windows) inside.</div>
+    </div>
+    <div>
+      <div class="gd-section-label">3. How to Use LectureLens</div>
+      <div class="gd-steps">
+        <div class="gd-step"><span>1</span><div>Open any <b>YouTube lecture</b> with captions enabled — the LectureLens sidebar loads automatically on the right.</div></div>
+        <div class="gd-step"><span>2</span><div>Enter your <b>exam date</b> in the pop-up so LectureLens highlights the most important parts with <b>golden ★ marks</b> on YouTube's playline.</div></div>
+        <div class="gd-step"><span>3</span><div>Use <b>Ask Tutor</b> (supports uploading your own PDF/TXT/MD notes), <b>Stuck Detector</b>, <b>Board Reader</b>, and the <b>End-of-Video MCQ Quiz</b>.</div></div>
+        <div class="gd-step"><span>4</span><div>Open the <a href="/dashboard" style="text-decoration:underline;font-weight:600">Student Dashboard</a> to review weak spots, exam countdown, mastery radar, and one-page exam night sheets.</div></div>
+      </div>
+    </div>
+  </div>
+</aside>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -1062,6 +1194,67 @@ fetch('/config/stores').then(r => r.ok ? r.json() : null).then(cfg => {
     fb.textContent = '🦊 Install on Firefox ↗';
   }
 }).catch(() => {});
+
+/* ---------- How to Use & Terminal Run Drawer Logic ---------- */
+const ORIGIN = window.location.origin;
+let gOs = /Win/i.test(navigator.platform) ? 'windows' : (/Linux/i.test(navigator.platform) ? 'linux' : 'mac');
+let gBr = 'edge';
+
+const guideNotes = {
+  edge: 'Best zero-fee choice. Launches Edge in an isolated profile with LectureLens preloaded — no store upload required.',
+  chrome: 'Launches Chrome with --load-extension. Note: newer official Chrome 137+ builds may restrict --load-extension; if it ignores the flag, run with edge, brave, or chromium instead.',
+  firefox: 'Downloads the Firefox-ready ZIP and opens about:debugging#/runtime/this-firefox. Click "Load Temporary Add-on..." and select the printed manifest.json path.',
+  safari: 'macOS only. Converts the extension into a native Xcode Safari project locally (free $0, requires Xcode from Mac App Store). Press Run in Xcode, then enable LectureLens in Safari Settings.'
+};
+
+function getTerminalCommands(os, br) {
+  if (os === 'windows') {
+    if (br === 'safari') {
+      return {
+        one: `# Safari is macOS-only. Launch Edge instead on Windows:\n$env:LL_BROWSER="edge"; irm ${ORIGIN}/script/install.ps1 | iex`,
+        zip: `# Unzip lecturelens-extension.zip, open PowerShell inside it, then:\npowershell -ExecutionPolicy Bypass -File .\\run-lecturelens.ps1 -Browser edge`
+      };
+    }
+    return {
+      one: `$env:LL_BROWSER="${br}"; irm ${ORIGIN}/script/install.ps1 | iex`,
+      zip: `# Unzip lecturelens-${br === 'firefox' ? 'firefox' : 'extension'}.zip, open PowerShell inside it, then:\npowershell -ExecutionPolicy Bypass -File .\\run-lecturelens.ps1 -Browser ${br}`
+    };
+  }
+  const zipName = br === 'firefox' ? 'lecturelens-firefox.zip' : (br === 'safari' ? 'lecturelens-mac-safari.zip' : 'lecturelens-extension.zip');
+  return {
+    one: `curl -fsSL ${ORIGIN}/script/install.sh | bash -s -- ${br}`,
+    zip: `unzip -q ~/Downloads/${zipName} -d ~/LectureLensExt && bash ~/LectureLensExt/run-lecturelens.sh ${br}`
+  };
+}
+
+function renderGuide() {
+  $$('#osTabs .gd-tab').forEach(b => b.classList.toggle('on', b.dataset.os === gOs));
+  $$('#brTabs .gd-tab').forEach(b => b.classList.toggle('on', b.dataset.br === gBr));
+  const cmds = getTerminalCommands(gOs, gBr);
+  $('#oneLinerCode').textContent = cmds.one;
+  $('#zipCmdCode').textContent = cmds.zip;
+  $('#guideBrowserNote').textContent = (gOs === 'windows' || gOs === 'linux') && gBr === 'safari'
+    ? 'Safari is only available on macOS. Switch to Edge, Chrome, or Firefox above.'
+    : guideNotes[gBr];
+}
+function openGuide() {
+  renderGuide();
+  $('#guideBackdrop').classList.add('on');
+  $('#guideDrawer').classList.add('on');
+}
+function closeGuide() {
+  $('#guideBackdrop').classList.remove('on');
+  $('#guideDrawer').classList.remove('on');
+}
+$('#guideBtnTop').onclick = openGuide;
+$('#guideBtnHero').onclick = openGuide;
+$('#guideClose').onclick = closeGuide;
+$('#guideBackdrop').onclick = closeGuide;
+$$('#osTabs .gd-tab').forEach(b => b.onclick = () => { gOs = b.dataset.os; renderGuide(); });
+$$('#brTabs .gd-tab').forEach(b => b.onclick = () => { gBr = b.dataset.br; renderGuide(); });
+$('#copyOneLiner').onclick = () => { navigator.clipboard?.writeText($('#oneLinerCode').textContent); toast('Command copied'); };
+$('#copyZipCmd').onclick = () => { navigator.clipboard?.writeText($('#zipCmdCode').textContent); toast('Command copied'); };
+renderGuide();
 </script>
 </body>
 </html>
