@@ -202,7 +202,7 @@ def _build_sheet_data(video_id: str, device_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 @app.get("/", include_in_schema=False)
 def root():
-    return RedirectResponse(url="/dashboard")
+    return RedirectResponse(url="/install")
 
 
 @app.get("/dashboard", include_in_schema=False)
@@ -244,601 +244,11 @@ def download_extension():
 
 @app.get("/install", response_class=HTMLResponse, include_in_schema=False)
 def serve_install_page():
-    """Motion-graphics editorial landing & download page by team PIXEL TITANS (Mayank Manrow)."""
-    page = r"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>LectureLens by PIXEL TITANS — Motion Graphics Preview</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #f8f5ee;
-    --surface: #ffffff;
-    --surface-2: #f1ece2;
-    --ink: #171614;
-    --muted: #645e55;
-    --border: #e1d9cb;
-    --accent: #0f766e;
-    --accent-glow: rgba(20, 184, 166, 0.25);
-    --gold: #d97706;
-    --gold-bright: #fbbf24;
-    --pink: #be185d;
-    --display: "Newsreader", Georgia, serif;
-    --body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, monospace;
-    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  [data-theme="dark"] {
-    --bg: #11100f;
-    --surface: #1a1816;
-    --surface-2: #24211e;
-    --ink: #f5f2eb;
-    --muted: #a69f95;
-    --border: #332f2a;
-    --accent: #14b8a6;
-    --accent-glow: rgba(20, 184, 166, 0.28);
-    --gold: #f59e0b;
-    --gold-bright: #fde047;
-    --pink: #f472b6;
-  }
-
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    font-family: var(--body);
-    background: var(--bg);
-    color: var(--ink);
-    overflow-x: hidden;
-    -webkit-font-smoothing: antialiased;
-    transition: background 0.35s ease, color 0.35s ease;
-  }
-
-  /* Ambient subtle drafting-grid background (hardware-accelerated drift) */
-  .bg-grid {
-    position: fixed;
-    inset: -60px;
-    z-index: -1;
-    pointer-events: none;
-    opacity: 0.42;
-    background-image:
-      linear-gradient(to right, color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in srgb, var(--border) 65%, transparent) 1px, transparent 1px);
-    background-size: 56px 56px;
-    mask-image: radial-gradient(ellipse 75% 60% at 50% 25%, #000 35%, transparent 100%);
-    animation: gridDrift 26s linear infinite;
-  }
-  @keyframes gridDrift {
-    from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(56px, 56px, 0); }
-  }
-
-  /* Floating ambient glow orb (very restrained, study-lamp warmth) */
-  .lamp-orb {
-    position: fixed;
-    top: -180px;
-    right: -120px;
-    width: 560px;
-    height: 560px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(251, 191, 36, 0.16) 0%, rgba(20, 184, 166, 0.08) 45%, transparent 72%);
-    z-index: -1;
-    pointer-events: none;
-    animation: orbFloat 12s ease-in-out infinite alternate;
-  }
-  @keyframes orbFloat {
-    from { transform: translate3d(0, 0, 0) scale(1); }
-    to { transform: translate3d(-40px, 34px, 0) scale(1.08); }
-  }
-
-  /* Top nav */
-  nav.top {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: color-mix(in srgb, var(--bg) 84%, transparent);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-  }
-  .nav-inner {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 13px 22px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: inherit; }
-  .brand-mark {
-    width: 34px; height: 34px; border-radius: 9px;
-    background: var(--ink); color: var(--bg);
-    display: grid; place-items: center;
-    font-family: var(--mono); font-weight: 700; font-size: 13px;
-  }
-  .brand strong { display: block; font-size: 15.5px; line-height: 1.1; }
-  .brand span { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  .nav-actions { display: flex; align-items: center; gap: 10px; }
-  .chip-btn {
-    font: inherit; font-size: 12.5px; font-weight: 700;
-    padding: 7px 12px; border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface); color: var(--ink);
-    cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
-  }
-  .chip-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
-  .preview-badge {
-    font-family: var(--mono); font-size: 11px; font-weight: 700;
-    padding: 4px 9px; border-radius: 99px;
-    background: color-mix(in srgb, var(--gold) 18%, transparent);
-    color: var(--gold);
-  }
-
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
-
-  /* Hero */
-  .hero {
-    padding: 64px 0 46px;
-    display: grid;
-    grid-template-columns: 1.05fr 0.95fr;
-    gap: 44px;
-    align-items: center;
-  }
-  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; padding-top: 38px; } }
-
-  /* Kinetic entrance animations */
-  .reveal {
-    opacity: 0;
-    transform: translate3d(0, 26px, 0);
-    transition: opacity 0.75s var(--ease-out-expo), transform 0.75s var(--ease-out-expo);
-  }
-  .reveal.in { opacity: 1; transform: translate3d(0, 0, 0); }
-  .d1 { transition-delay: 0.06s; }
-  .d2 { transition-delay: 0.16s; }
-  .d3 { transition-delay: 0.26s; }
-  .d4 { transition-delay: 0.36s; }
-
-  .eyebrow {
-    display: inline-flex; align-items: center; gap: 8px;
-    font-family: var(--mono); font-size: 11.5px; font-weight: 700;
-    color: var(--gold);
-    background: color-mix(in srgb, var(--gold) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
-    padding: 5px 12px; border-radius: 99px;
-    margin-bottom: 18px;
-  }
-  .pulse-dot {
-    width: 7px; height: 7px; border-radius: 50%; background: var(--gold-bright);
-    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7);
-    animation: dotPulse 1.8s ease-out infinite;
-  }
-  @keyframes dotPulse {
-    0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); }
-    100% { box-shadow: 0 0 0 9px rgba(251, 191, 36, 0); }
-  }
-
-  h1 {
-    font-family: var(--display);
-    font-size: clamp(2.5rem, 5vw, 3.8rem);
-    font-weight: 600;
-    line-height: 1.04;
-    letter-spacing: -0.025em;
-    margin: 0 0 18px;
-  }
-  h1 em {
-    font-style: italic;
-    position: relative;
-    display: inline-block;
-    padding: 0 4px;
-    z-index: 1;
-  }
-  /* Animated highlighter stroke drawing left-to-right */
-  h1 em::before {
-    content: "";
-    position: absolute;
-    left: 0; right: 0; bottom: 0.08em; height: 0.34em;
-    background: linear-gradient(90deg, rgba(251, 191, 36, 0.65), rgba(20, 184, 166, 0.42));
-    z-index: -1;
-    border-radius: 4px;
-    transform-origin: left center;
-    transform: scaleX(0);
-    animation: highlightDraw 1s var(--ease-out-expo) 0.55s forwards;
-  }
-  @keyframes highlightDraw { to { transform: scaleX(1); } }
-
-  .lead { font-size: 16.5px; color: var(--muted); line-height: 1.6; max-width: 500px; margin: 0 0 28px; }
-  .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    font-family: var(--body); font-size: 14.5px; font-weight: 700;
-    padding: 13px 22px; border-radius: 10px; text-decoration: none;
-    border: 1.5px solid var(--border); cursor: pointer;
-    transition: transform 0.2s var(--ease-out-expo), box-shadow 0.2s ease, background 0.2s ease;
-  }
-  .btn-primary {
-    background: var(--accent); border-color: var(--accent); color: #fff;
-    box-shadow: 0 10px 24px -8px var(--accent-glow);
-  }
-  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -8px var(--accent-glow); }
-  .btn-outline { background: var(--surface); color: var(--ink); }
-  .btn-outline:hover { transform: translateY(-2px); border-color: var(--ink); }
-
-  /* Live Motion-Graphics YouTube Stage */
-  .stage-wrap { position: relative; }
-  .stage {
-    background: var(--surface);
-    border: 1.5px solid var(--border);
-    border-radius: 18px;
-    padding: 18px;
-    box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.22);
-    transform: perspective(1000px) rotateY(-2deg) rotateX(1deg);
-    transition: transform 0.6s var(--ease-out-expo);
-  }
-  .stage:hover { transform: perspective(1000px) rotateY(0deg) rotateX(0deg) translateY(-4px); }
-
-  .screen {
-    background: #171513;
-    border-radius: 12px;
-    padding: 18px 18px 16px;
-    color: #f6f2ea;
-    position: relative;
-    overflow: hidden;
-    min-height: 224px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  .screen-glow {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 22% 20%, rgba(20, 184, 166, 0.22), transparent 55%),
-                radial-gradient(circle at 82% 80%, rgba(251, 191, 36, 0.16), transparent 52%);
-    pointer-events: none;
-  }
-  .scr-top {
-    position: relative; z-index: 2;
-    display: flex; justify-content: space-between; align-items: center;
-    font-family: var(--mono); font-size: 10.5px; color: #cfc9be;
-  }
-  .pt-pill {
-    text-align: right; line-height: 1.1;
-    background: rgba(255,255,255,0.08);
-    border: 1px solid rgba(255,255,255,0.12);
-    padding: 4px 8px; border-radius: 7px;
-  }
-  .pt-pill strong { display: block; color: #fde047; font-size: 9.5px; letter-spacing: 0.08em; }
-  .pt-pill small { display: block; font-size: 8px; color: #cfc9be; }
-
-  .scr-center { position: relative; z-index: 2; padding: 14px 0 18px; }
-  .scr-kicker {
-    font-family: var(--mono); font-size: 10px; text-transform: uppercase;
-    letter-spacing: 0.08em; color: #5eead4; margin-bottom: 5px;
-  }
-  .scr-title { font-family: var(--display); font-size: 22px; font-weight: 600; margin: 0 0 6px; }
-  .scr-eq {
-    display: inline-block; font-family: var(--mono); font-size: 13px;
-    padding: 3px 9px; border-radius: 6px;
-    background: rgba(251, 191, 36, 0.14); color: #fde047;
-    border: 1px solid rgba(251, 191, 36, 0.35);
-    animation: eqFloat 3.6s ease-in-out infinite alternate;
-  }
-  @keyframes eqFloat { from { transform: translateY(0); } to { transform: translateY(-4px); } }
-
-  /* Animated playline + sweeping playhead + golden star marks */
-  .playline-box { position: relative; z-index: 2; }
-  .playline {
-    position: relative; height: 7px; border-radius: 99px;
-    background: rgba(255,255,255,0.18);
-  }
-  .played {
-    height: 100%; width: 0%;
-    border-radius: 99px;
-    background: linear-gradient(90deg, #14b8a6, #fbbf24);
-    animation: playSweep 9s linear infinite;
-  }
-  .playhead {
-    position: absolute; top: 50%; left: 0%;
-    width: 14px; height: 14px; border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.35);
-    transform: translate(-50%, -50%);
-    animation: headSweep 9s linear infinite;
-    z-index: 4;
-  }
-  @keyframes playSweep { 0% { width: 4%; } 92% { width: 98%; } 100% { width: 98%; } }
-  @keyframes headSweep { 0% { left: 4%; } 92% { left: 98%; } 100% { left: 98%; } }
-
-  .g-mark {
-    position: absolute; top: -4px; height: 15px; border-radius: 3px;
-    background: linear-gradient(180deg, #fde047, #f59e0b);
-    border: 1px solid #fffbeb;
-    box-shadow: 0 0 12px rgba(251, 191, 36, 0.85);
-    z-index: 3;
-    animation: starGlow 2.4s ease-in-out infinite alternate;
-  }
-  .g-mark::after {
-    content: "★"; position: absolute; top: -15px; left: 50%; transform: translateX(-50%);
-    font-size: 11px; color: #fde047;
-  }
-  @keyframes starGlow { from { filter: brightness(0.95); } to { filter: brightness(1.22); } }
-
-  /* Colour bar */
-  .cbar {
-    display: flex; gap: 3px; height: 12px; margin-top: 12px;
-    border-radius: 99px; overflow: hidden;
-  }
-  .cbar span {
-    border-radius: 3px;
-    transform-origin: left center;
-    transform: scaleX(0);
-    animation: segIn 0.7s var(--ease-out-expo) forwards;
-  }
-  .cbar .s1 { flex: 3; background: #0f766e; animation-delay: 0.75s; }
-  .cbar .s2 { flex: 2; background: #f59e0b; animation-delay: 0.9s; }
-  .cbar .s3 { flex: 2.2; background: #ec4899; animation-delay: 1.05s; }
-  .cbar .s4 { flex: 2.6; background: #0f766e; animation-delay: 1.2s; }
-  @keyframes segIn { to { transform: scaleX(1); } }
-
-  .stage-bar {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-top: 12px; gap: 8px; flex-wrap: wrap;
-    font-size: 11.5px; color: var(--muted);
-  }
-  .stage-btns { display: flex; gap: 6px; }
-  .mini-btn {
-    padding: 4px 10px; border-radius: 7px; font-size: 11px; font-weight: 700;
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--ink);
-  }
-
-  /* Floating Stuck Detector Motion Card */
-  .float-stuck {
-    position: absolute;
-    left: -26px; bottom: -22px;
-    background: var(--surface);
-    border: 2px solid var(--gold);
-    border-radius: 12px;
-    padding: 10px 13px;
-    box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.28);
-    max-width: 240px;
-    font-size: 11.5px;
-    animation: stuckCycle 9s var(--ease-out-expo) infinite;
-    z-index: 6;
-  }
-  .float-stuck strong { display: block; color: var(--gold); margin-bottom: 2px; }
-  @keyframes stuckCycle {
-    0%, 28% { opacity: 0; transform: translate3d(-14px, 16px, 0) scale(0.95); }
-    34%, 72% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    80%, 100% { opacity: 0; transform: translate3d(-8px, -8px, 0) scale(0.97); }
-  }
-  @media (max-width: 680px) { .float-stuck { position: static; margin-top: 14px; max-width: none; animation: none; opacity: 1; } }
-
-  /* Floating Quiz Chip */
-  .float-quiz {
-    position: absolute;
-    right: -18px; top: -20px;
-    background: var(--ink); color: var(--bg);
-    border-radius: 10px; padding: 8px 12px;
-    font-family: var(--mono); font-size: 10.5px; font-weight: 700;
-    box-shadow: 0 14px 32px -10px rgba(0,0,0,0.32);
-    animation: quizBounce 9s var(--ease-out-expo) infinite;
-    z-index: 6;
-  }
-  @keyframes quizBounce {
-    0%, 74% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.94); }
-    80%, 96% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    100% { opacity: 0; }
-  }
-
-  /* Metrics Marquee / Strip */
-  .metrics {
-    margin: 34px 0 60px;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 14px;
-  }
-  .metric {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 20px;
-    transition: transform 0.25s var(--ease-out-expo), border-color 0.2s ease;
-  }
-  .metric:hover { transform: translateY(-4px); border-color: var(--accent); }
-  .metric strong {
-    display: block; font-family: var(--display); font-size: 32px;
-    line-height: 1.05; color: var(--accent); margin-bottom: 5px;
-  }
-  .metric span { font-size: 13px; color: var(--muted); }
-
-  /* Features */
-  .sec-head { margin-bottom: 24px; }
-  .sec-head h2 {
-    font-family: var(--display);
-    font-size: clamp(1.85rem, 3.2vw, 2.55rem);
-    letter-spacing: -0.025em; margin: 0 0 8px;
-  }
-  .sec-head p { margin: 0; color: var(--muted); max-width: 580px; }
-
-  .feat-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 14px;
-    margin-bottom: 64px;
-  }
-  .feat {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 18px 20px;
-    position: relative;
-    transition: transform 0.25s var(--ease-out-expo), border-color 0.25s ease, box-shadow 0.25s ease;
-  }
-  .feat:hover {
-    transform: translateY(-4px);
-    border-color: var(--accent);
-    box-shadow: 0 16px 36px -20px var(--accent-glow);
-  }
-  .tag {
-    display: inline-block; font-family: var(--mono); font-size: 10px; font-weight: 700;
-    padding: 2px 7px; border-radius: 5px; text-transform: uppercase; margin-bottom: 9px;
-  }
-  .t1 { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
-  .t2 { background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
-  .t3 { background: color-mix(in srgb, var(--pink) 16%, transparent); color: var(--pink); }
-  .feat h3 { font-family: var(--display); font-size: 19px; font-weight: 600; margin: 0 0 5px; }
-  .feat p { margin: 0; font-size: 13px; color: var(--muted); }
-
-  footer {
-    border-top: 1px solid var(--border);
-    padding: 28px 0 46px;
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-    font-size: 13px; color: var(--muted);
-  }
-  footer strong { color: var(--ink); }
-
-  /* Accessibility: respect reduced motion */
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-    }
-    .reveal { opacity: 1; transform: none; }
-    h1 em::before, .cbar span { transform: scaleX(1); }
-  }
-</style>
-</head>
-<body>
-  <div class="bg-grid" aria-hidden="true"></div>
-  <div class="lamp-orb" aria-hidden="true"></div>
-
-  <nav class="top">
-    <div class="nav-inner">
-      <a class="brand" href="#">
-        <span class="brand-mark">LL</span>
-        <span><strong>LectureLens</strong><span>by PIXEL TITANS · Mayank Manrow</span></span>
-      </a>
-      <div class="nav-actions">
-        <span class="preview-badge">v2.2 LIVE</span>
-        <button class="chip-btn" id="replay-btn" type="button">↻ Replay</button>
-        <button class="chip-btn" id="theme-btn" type="button">☾ Dark</button>
-      </div>
-    </div>
-  </nav>
-
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <div class="eyebrow reveal in d1"><span class="pulse-dot"></span> LectureLens 2.2 · Motion Concept</div>
-        <h1 class="reveal in d2">Stop rewatching lectures. <em>Start studying them.</em></h1>
-        <p class="lead reveal in d3">The moment you press play, LectureLens asks your exam date, lights up golden stars on YouTube's playline, notices when you rewind twice, lets you upload PDF notes under Ask, and runs a quick MCQ quiz at the end.</p>
-        <div class="cta-row reveal in d4">
-          <a class="btn btn-primary" href="/download/extension">⬇ Download Extension (.zip)</a>
-          <a class="btn btn-outline" href="/dashboard">Open Student Dashboard →</a>
-        </div>
-      </div>
-
-      <div class="stage-wrap reveal in d3">
-        <div class="float-quiz">✓ End of video → 4 MCQ Quiz</div>
-        <div class="stage">
-          <div class="screen">
-            <div class="screen-glow"></div>
-            <div class="scr-top">
-              <span>Exam in 2 days · 14 min plan</span>
-              <div class="pt-pill"><strong>PIXEL TITANS</strong><small>built by Mayank Manrow</small></div>
-            </div>
-            <div class="scr-center">
-              <div class="scr-kicker">★ Golden Exam Match · 12:40</div>
-              <div class="scr-title">Newton's Second Law</div>
-              <span class="scr-eq">F = m · a</span>
-            </div>
-            <div class="playline-box">
-              <div class="playline">
-                <div class="played"></div>
-                <div class="playhead"></div>
-                <div class="g-mark" style="left: 22%; width: 13%;"></div>
-                <div class="g-mark" style="left: 60%; width: 16%;"></div>
-              </div>
-            </div>
-          </div>
-          <div class="cbar">
-            <span class="s1"></span><span class="s2"></span><span class="s3"></span><span class="s4"></span>
-          </div>
-          <div class="stage-bar">
-            <span><b style="color:var(--accent)">●</b> Key &nbsp; <b style="color:var(--gold)">●</b> Def &nbsp; <b style="color:var(--pink)">●</b> Example</span>
-            <div class="stage-btns">
-              <span class="mini-btn">Got it</span>
-              <span class="mini-btn">Lost</span>
-              <span class="mini-btn">Park doubt</span>
-            </div>
-          </div>
-        </div>
-        <div class="float-stuck">
-          <strong>Stuck Detector · 2 rewinds</strong>
-          <span>"Want an easier explanation or a 1-min basics check?"</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="metrics">
-      <div class="metric reveal"><strong>1 tap</strong><span>Exam date check when a lecture opens</span></div>
-      <div class="metric reveal d1"><strong>4 layers</strong><span>Automatic YouTube caption reading</span></div>
-      <div class="metric reveal d2"><strong>2 rewinds</strong><span>Live Stuck Detector pops up</span></div>
-      <div class="metric reveal d3"><strong>1 page</strong><span>Printable Exam Night Sheet</span></div>
-    </section>
-
-    <section id="features">
-      <div class="sec-head reveal">
-        <h2>Motion that explains the product in 5 seconds</h2>
-        <p>Every animation is GPU-composited (<code>transform</code> + <code>opacity</code>), respects <code>prefers-reduced-motion</code>, and stays calm enough for real studying.</p>
-      </div>
-      <div class="feat-grid">
-        <article class="feat reveal"><span class="tag t1">Phase 1</span><h3>Golden Playline Marks</h3><p>Subtle pulsing gold ★ markers sit directly on YouTube's scrub bar for exam-matched concepts.</p></article>
-        <article class="feat reveal d1"><span class="tag t1">Phase 1</span><h3>Upload PDF / TXT Notes</h3><p>Drop your own class notes right under Ask so the tutor cites both video timestamps and your notes.</p></article>
-        <article class="feat reveal d2"><span class="tag t2">Phase 2</span><h3>End-of-Video MCQ Quiz</h3><p>Automatically launches a short quiz when the lecture finishes and saves misses to your sheet.</p></article>
-        <article class="feat reveal d3"><span class="tag t3">Phase 3</span><h3>Capture Board &amp; Explain</h3><p>Explains paused slides and formulas in easy words (English or Hinglish) plus interactive formula graphs.</p></article>
-      </div>
-    </section>
-
-    <footer>
-      <div>© 2026 <strong>Built by team PIXEL TITANS (Mayank Manrow)</strong>. All rights reserved.</div>
-      <div><a href="/dashboard" style="color:inherit;text-decoration:none;margin-right:14px;">Dashboard</a><a href="/privacy" style="color:inherit;text-decoration:none;margin-right:14px;">Privacy Policy</a><a href="/download/extension" style="color:inherit;text-decoration:none;">Download ZIP</a></div>
-    </footer>
-  </main>
-
-  <script>
-    const obs = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) e.target.classList.add("in");
-      }
-    }, { threshold: 0.14 });
-    document.querySelectorAll(".reveal").forEach((el) => obs.observe(el));
-
-    const themeBtn = document.getElementById("theme-btn");
-    themeBtn.addEventListener("click", () => {
-      const dark = document.documentElement.getAttribute("data-theme") === "dark";
-      document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
-      themeBtn.textContent = dark ? "☾ Dark" : "☀ Light";
-    });
-
-    document.getElementById("replay-btn").addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      document.querySelectorAll(".played, .playhead, .cbar span, .float-stuck, .float-quiz, h1 em").forEach((el) => {
-        el.style.animation = "none";
-        void el.offsetHeight;
-        el.style.animation = "";
-      });
-    });
-  </script>
-</body>
-</html>
-"""
-    return HTMLResponse(content=page)
+    """Serve the 3s liquid-chrome intro + 3D interactive Book Library landing page."""
+    install_file = DASHBOARD_DIR / "install.html"
+    if not install_file.exists():
+        raise HTTPException(status_code=404, detail="Install page not found")
+    return FileResponse(str(install_file))
 
 
 @app.get("/privacy", include_in_schema=False)
@@ -1076,13 +486,20 @@ def create_or_update_plan(payload: PlanIn):
         if not topics:
             continue
         db.clear_video_matches(vid)
-        plan_data, source = ai.build_exam_plan(
-            topics=topics,
-            exam_date=payload.date,
-            level=payload.level,
-            syllabus=payload.syllabus,
-            papers=payload.papers,
-        )
+        plan_hash = _hash_key(vid, payload.date, payload.level, payload.syllabus.strip(), payload.papers.strip(), str(len(topics)))
+        plan_cache_key = f"plan:{vid}:{plan_hash}"
+        cached_plan = db.get_cache(plan_cache_key)
+        if cached_plan:
+            plan_data, source = cached_plan
+        else:
+            plan_data, source = ai.build_exam_plan(
+                topics=topics,
+                exam_date=payload.date,
+                level=payload.level,
+                syllabus=payload.syllabus,
+                papers=payload.papers,
+            )
+            db.set_cache(plan_cache_key, plan_data, source)
         for m in plan_data.get("matches", []):
             db.update_topic_match(int(m["topic_id"]), m["exam_question"], m["priority"])
             all_matches.append({**m, "video_id": vid})
@@ -1149,8 +566,14 @@ def teachback(payload: TeachbackIn):
     lecture = db.get_lecture(topic["video_id"])
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found")
+    cache_key = f"teachback:{payload.topic_id}:{_hash_key(payload.explanation.lower().strip())}"
+    cached = db.get_cache(cache_key)
+    if cached:
+        data, source = cached
+        return {**data, "topic_id": payload.topic_id, "topic_title": topic["title"], "source": source, "cached": True}
     data, source = ai.evaluate_teachback(topic, payload.explanation, lecture["transcript"])
-    return {**data, "topic_id": payload.topic_id, "topic_title": topic["title"], "source": source}
+    db.set_cache(cache_key, data, source)
+    return {**data, "topic_id": payload.topic_id, "topic_title": topic["title"], "source": source, "cached": False}
 
 
 @app.post("/board")
@@ -1411,13 +834,20 @@ def explain_part(payload: ExplainIn):
     lecture = db.get_lecture(payload.video_id)
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found")
+    bucket = max(0, payload.second // 30)
+    cache_key = f"explain:{payload.video_id}:{bucket}:{payload.language.lower().strip()}"
+    cached = db.get_cache(cache_key)
+    if cached:
+        data, source = cached
+        return {**data, "source": source, "cached": True}
     data, source = ai.explain_simpler(
         transcript=lecture["transcript"],
         second=payload.second,
         language=payload.language,
         topic_title=payload.topic_title or lecture["title"],
     )
-    return {**data, "source": source}
+    db.set_cache(cache_key, data, source)
+    return {**data, "source": source, "cached": False}
 
 
 @app.post("/basics")
@@ -1428,8 +858,14 @@ def missing_basics(payload: BasicsIn):
     lecture = db.get_lecture(topic["video_id"])
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found")
+    cache_key = f"basics:{payload.topic_id}"
+    cached = db.get_cache(cache_key)
+    if cached:
+        data, source = cached
+        return {**data, "topic_id": payload.topic_id, "source": source, "cached": True}
     data, source = ai.generate_missing_basics(topic, lecture["transcript"])
-    return {**data, "topic_id": payload.topic_id, "source": source}
+    db.set_cache(cache_key, data, source)
+    return {**data, "topic_id": payload.topic_id, "source": source, "cached": False}
 
 
 @app.post("/mywords")
@@ -1437,8 +873,14 @@ def my_words(payload: MyWordsIn):
     lecture = db.get_lecture(payload.video_id)
     if not lecture:
         raise HTTPException(status_code=404, detail="Lecture not found")
+    cache_key = f"mywords:{payload.video_id}:{_hash_key(payload.second_teacher_text.lower().strip())}"
+    cached = db.get_cache(cache_key)
+    if cached:
+        data, source = cached
+        return {**data, "source": source, "cached": True}
     data, source = ai.map_teacher_terms(payload.second_teacher_text, lecture["transcript"])
-    return {**data, "source": source}
+    db.set_cache(cache_key, data, source)
+    return {**data, "source": source, "cached": False}
 
 
 @app.post("/derive")

@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LectureLens — Built by PIXEL TITANS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #f4f1ea;
+  --cream: #f6f5f0;
+  --ink: #141414;
+  --mute: #6f6a61;
+  --line: rgba(20, 20, 20, 0.11);
+  --chip: #fbfaf6;
+  --teal: #0f766e;
+  --gold: #f59e0b;
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --out: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, a { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+
+/* Paper grain texture */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.34;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .33 0 0 0 .22 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* =========================================================================
+   FIRST 3-SECOND LIQUID-CHROME INTRO (inspired by uploaded screen recording)
+   ========================================================================= */
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--cream);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  transition: opacity 0.7s var(--out), transform 0.75s var(--out), visibility 0.75s;
+}
+#intro.hide {
+  opacity: 0;
+  transform: scale(1.04) translateY(-12px);
+  visibility: hidden;
+  pointer-events: none;
+}
+#introCanvas {
+  width: min(94vw, 960px);
+  height: auto;
+  display: block;
+}
+.intro-skip {
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: rgba(255,255,255,0.8);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: transform 0.2s var(--spring), background 0.2s;
+}
+.intro-skip:hover { background: var(--ink); color: var(--cream); transform: scale(1.04); }
+.intro-corner-tl {
+  position: absolute;
+  top: 24px;
+  left: 26px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mute);
+  line-height: 1.4;
+}
+.intro-sub {
+  margin-top: 12px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+  opacity: 0;
+  transform: translateY(10px);
+  animation: introFade 0.65s 0.35s var(--out) forwards;
+}
+.intro-desc {
+  margin-top: 10px;
+  max-width: 540px;
+  text-align: center;
+  font-size: clamp(13.5px, 1.35vw, 16px);
+  color: var(--mute);
+  line-height: 1.5;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: introFade 0.65s 0.55s var(--out) forwards;
+}
+.intro-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: 0%;
+  background: linear-gradient(90deg, #0f766e, #fbbf24, #84cc16);
+  animation: introProgress 3s linear forwards;
+}
+@keyframes introFade { to { opacity: 1; transform: none; } }
+@keyframes introProgress { to { width: 100%; } }
+
+/* =========================================================================
+   3D BOOK LIBRARY STAGE (built on Folio Room spring physics)
+   ========================================================================= */
+#stage {
+  position: fixed;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  perspective: 1900px;
+  perspective-origin: 50% 50%;
+  z-index: 2;
+  touch-action: none;
+}
+.shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  background: rgba(58, 44, 28, 0.32);
+  filter: blur(16px);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.book {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+  cursor: grab;
+}
+.book.drag { cursor: grabbing; }
+.b3d { position: relative; width: var(--w); height: var(--h); transform-style: preserve-3d; }
+.face { position: absolute; left: 50%; top: 50%; backface-visibility: hidden; }
+.front {
+  width: var(--w); height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+  transform-origin: 0 50%;
+  transform: translateZ(calc(var(--d) / 2)) rotateY(calc(var(--open, 0) * -158deg));
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  border-radius: 2px 6px 6px 2px;
+}
+.front .cv {
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: var(--bg);
+  backface-visibility: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08);
+}
+.front .cv img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }
+.front .cv::before {
+  content: ""; position: absolute; left: 3.2%; top: 0; bottom: 0; width: 1.6%;
+  background: linear-gradient(90deg, rgba(0,0,0,.22), rgba(255,255,255,.22), rgba(0,0,0,.06));
+  z-index: 2;
+}
+.front .cv::after {
+  content: ""; position: absolute; inset: -40%; z-index: 3; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.32) 48%, rgba(255,255,255,.06) 54%, transparent 62%);
+  transform: translateX(var(--gx, 0%));
+  mix-blend-mode: soft-light;
+}
+.front .inside {
+  position: absolute; inset: 0; border-radius: inherit;
+  transform: rotateY(180deg); backface-visibility: hidden;
+  background: var(--end);
+  box-shadow: inset -12px 0 22px rgba(0,0,0,.14);
+}
+.page1 {
+  width: calc(var(--w) * .965); height: calc(var(--h) * .965);
+  margin: calc(var(--h) * -.4825) 0 0 calc(var(--w) * -.49);
+  transform: translateZ(calc(var(--d) / 2 - 1.5px));
+  background: #fbf8f1;
+  border-radius: 1px 3px 3px 1px;
+  box-shadow: inset 14px 0 18px -12px rgba(0,0,0,.25);
+  padding: 11% 10%;
+  display: flex; flex-direction: column; gap: 6%; overflow: hidden;
+}
+.page1 small { font-size: calc(var(--w) * .048); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); font-weight: 600; }
+.page1 b { font-family: "Inter Tight"; font-size: calc(var(--w) * .105); line-height: 1.03; letter-spacing: -.02em; }
+.page1 p { font-size: calc(var(--w) * .054); line-height: 1.48; color: #46423a; }
+.page1 i { margin-top: auto; font-style: normal; font-size: calc(var(--w) * .042); color: var(--mute); font-family: "JetBrains Mono", monospace; }
+.back { width: var(--w); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2); transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: var(--sp); border-radius: 5px 2px 2px 5px; }
+.spine { width: var(--d); height: var(--h); margin: calc(var(--h) / -2) 0 0 calc(var(--d) / -2); transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(255,255,255,.12) 40%, rgba(0,0,0,.2)), var(--sp); border-radius: 3px; }
+.edge { width: var(--d); height: calc(var(--h) - 6px); margin: calc(var(--h) / -2 + 3px) 0 0 calc(var(--d) / -2); transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 3px)); background: repeating-linear-gradient(90deg, #f6f1e4 0 1px, #e2dbca 1px 2px); }
+.top, .bot { width: calc(var(--w) - 5px); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--w) / -2 + 1px); background: repeating-linear-gradient(0deg, #f6f1e4 0 1px, #e2dbca 1px 2px); }
+.top { transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 3px)); }
+.bot { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - 3px)); }
+
+/* ---------- Hero Copy ---------- */
+#hero {
+  position: fixed;
+  left: 50%;
+  top: 52%;
+  z-index: 30;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  width: min(92vw, 860px);
+  pointer-events: none;
+  transition: transform 0.9s var(--out), opacity 0.55s;
+}
+#hero > * { pointer-events: auto; }
+body.grid #hero { transform: translate(-50%, -50%) translateY(-23vh) scale(0.58); }
+body.focus #hero { opacity: 0; pointer-events: none; }
+body.focus #hero > * { pointer-events: none; }
+h1 {
+  font-family: "Inter Tight", sans-serif;
+  font-weight: 600;
+  font-size: clamp(36px, 5.2vw, 80px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+}
+#mini {
+  display: inline-block;
+  position: relative;
+  width: .62em;
+  height: .84em;
+  vertical-align: -.1em;
+  margin: 0 .1em 0 .06em;
+  perspective: 400px;
+  cursor: pointer;
+}
+#miniIn { display: block; position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .8s var(--spring); transform: rotate(-9deg); }
+#mini .mf { position: absolute; inset: 0; border-radius: 3px; background-size: cover; background-position: center; backface-visibility: hidden; box-shadow: 0 .08em .18em rgba(40,30,20,.28); }
+#mini .mf.b { transform: rotateY(180deg); }
+#mini:hover #miniIn { transform: rotate(4deg) scale(1.12) !important; }
+#sub { margin: 16px auto 22px; color: var(--mute); font-size: clamp(13.5px, 1.15vw, 17px); max-width: 520px; }
+.cta-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.cta-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 46px; padding: 0 22px; border-radius: 99px;
+  font-weight: 600; font-size: 14.5px; text-decoration: none;
+  transition: transform 0.35s var(--spring), background 0.25s;
+}
+.cta-btn:hover { transform: scale(1.045); }
+.cta-dark { background: var(--ink); color: var(--paper); }
+.cta-teal { background: var(--teal); color: #fff; }
+.cta-soft { background: rgba(251,250,246,0.92); border: 1px solid var(--line); color: var(--ink); }
+
+#chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.chip {
+  height: 33px; padding: 0 14px; border-radius: 99px;
+  border: 1px solid var(--line);
+  background: rgba(251, 250, 246, 0.8);
+  backdrop-filter: blur(6px);
+  font-size: 13px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: all 0.3s var(--out);
+}
+.chip em { font-style: normal; font-size: 11px; color: var(--mute); }
+.chip:hover { border-color: rgba(20,20,20,.35); transform: translateY(-2px); }
+.chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip.on em { color: rgba(244,241,234,.68); }
+
+/* ---------- Top Bar ---------- */
+#top {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 40;
+  display: flex; flex-direction: column; align-items: center; padding-top: 22px;
+  pointer-events: none; transition: opacity 0.45s;
+}
+#top > * { pointer-events: auto; }
+#logo { font-family: "Inter Tight"; font-weight: 800; font-size: 24px; line-height: 0.9; letter-spacing: -0.04em; text-align: center; }
+#logo small { display: block; font-family: "JetBrains Mono", monospace; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--mute); text-transform: uppercase; margin-top: 4px; }
+#search { position: relative; margin-top: 14px; width: min(330px, 82vw); }
+#sbox {
+  display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px;
+  border-radius: 99px; background: rgba(251,250,246,0.9); backdrop-filter: blur(10px);
+  border: 1px solid var(--line); box-shadow: 0 8px 24px -12px rgba(60,45,25,0.22);
+}
+#sbox svg { width: 15px; flex: none; }
+#q { flex: 1; min-width: 0; outline: none; font-size: 13.5px; }
+#q::placeholder { color: #7c776d; }
+#sbox kbd { font: 500 11px Inter; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+#res {
+  position: absolute; left: 0; right: 0; top: 48px; border-radius: 16px;
+  background: rgba(251,250,246,0.97); backdrop-filter: blur(12px);
+  box-shadow: 0 22px 50px -18px rgba(50,38,20,0.35);
+  padding: 6px; opacity: 0; transform: translateY(-6px) scale(.98);
+  pointer-events: none; transition: all 0.25s var(--out);
+}
+#res.on { opacity: 1; transform: none; pointer-events: auto; }
+.r { display: flex; align-items: center; gap: 11px; padding: 7px 9px; border-radius: 11px; cursor: pointer; text-align: left; }
+.r.sel, .r:hover { background: rgba(20,20,20,0.06); }
+.r i { width: 26px; height: 35px; border-radius: 3px; background-size: cover; flex: none; }
+.r b { display: block; font-weight: 600; font-size: 13px; }
+.r span { font-size: 11.5px; color: var(--mute); }
+.r mark { background: #ffe066; border-radius: 2px; padding: 0 1px; }
+.none { padding: 12px; font-size: 13px; color: var(--mute); }
+
+#meta { position: fixed; left: 26px; top: 24px; z-index: 40; font-size: 12px; color: var(--mute); line-height: 1.45; }
+#meta b { color: var(--ink); font-weight: 600; }
+
+#topRight { position: fixed; right: 22px; top: 22px; z-index: 40; display: flex; align-items: center; gap: 8px; }
+.top-pill {
+  height: 36px; padding: 0 14px; border-radius: 99px;
+  background: rgba(251,250,246,0.9); backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 600; text-decoration: none;
+  box-shadow: 0 6px 20px -12px rgba(60,45,25,0.3);
+  transition: transform 0.3s var(--spring);
+}
+.top-pill:hover { transform: scale(1.04); }
+.top-pill .n { min-width: 22px; height: 22px; border-radius: 99px; background: var(--ink); color: var(--paper); font-size: 11px; display: grid; place-items: center; padding: 0 6px; }
+#shelfBtn.bump { transform: scale(1.08); }
+#shelfDrop {
+  position: fixed; right: 22px; top: 66px; z-index: 41; width: 256px;
+  border-radius: 16px; background: rgba(251,250,246,0.97);
+  box-shadow: 0 22px 50px -18px rgba(50,38,20,0.35);
+  padding: 12px; opacity: 0; transform: translateY(-8px);
+  pointer-events: none; transition: all 0.25s var(--out);
+}
+#shelfDrop.on { opacity: 1; transform: none; pointer-events: auto; }
+#shelfDrop h4 { font-size: 11.5px; font-weight: 600; color: var(--mute); margin: 2px 4px 8px; }
+#shelfList { display: flex; flex-wrap: wrap; gap: 8px; }
+#shelfList i { width: 42px; height: 56px; border-radius: 3px; background-size: cover; box-shadow: 0 3px 8px rgba(0,0,0,0.18); cursor: pointer; }
+#shelfDrop .e { font-size: 12.5px; color: var(--mute); padding: 4px; }
+
+/* ---------- Focus Panel (when a book is clicked) ---------- */
+#panel { position: fixed; left: 56%; top: 50%; z-index: 70; width: min(38vw, 440px); transform: translateY(-50%); pointer-events: none; }
+#panel > * { opacity: 0; transform: translateY(16px); transition: opacity 0.45s var(--out), transform 0.65s var(--out); }
+body.focus #panel { pointer-events: auto; }
+body.focus #panel > * { opacity: 1; transform: none; }
+body.focus #panel > *:nth-child(2) { transition-delay: .05s; }
+body.focus #panel > *:nth-child(3) { transition-delay: .1s; }
+body.focus #panel > *:nth-child(4) { transition-delay: .15s; }
+body.focus #panel > *:nth-child(5) { transition-delay: .2s; }
+body.focus #panel > *:nth-child(6) { transition-delay: .25s; }
+#pCat { font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--teal); }
+#pT { font-family: "Inter Tight"; font-weight: 700; font-size: clamp(32px, 3.8vw, 56px); letter-spacing: -.04em; line-height: 1.0; margin: 10px 0 8px; }
+#pA { font-size: 14px; color: var(--mute); font-weight: 500; }
+#pM { display: flex; gap: 22px; margin: 20px 0; padding: 13px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--mute); }
+#pM b { display: block; color: var(--ink); font-weight: 700; font-size: 15px; }
+#pN { font-size: 14.5px; line-height: 1.6; color: #37342e; max-width: 42ch; }
+#pB { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+.pb { height: 42px; padding: 0 18px; border-radius: 99px; font-weight: 600; font-size: 13.5px; border: 1px solid var(--line); background: var(--chip); text-decoration: none; display: inline-flex; align-items: center; transition: transform 0.3s var(--spring); }
+.pb:hover { transform: scale(1.04); }
+.pb.dark { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.pb.teal { background: var(--teal); color: #fff; border-color: var(--teal); }
+.pb.saved { background: #e9f7d9; border-color: #b9dd96; }
+
+#close {
+  position: fixed; left: 26px; top: 24px; z-index: 80;
+  width: 42px; height: 42px; border-radius: 50%;
+  background: var(--ink); color: var(--paper);
+  display: grid; place-items: center;
+  transform: scale(0) rotate(-90deg);
+  transition: transform 0.45s var(--spring);
+}
+body.focus #close { transform: none; }
+#close svg { width: 14px; }
+#nav {
+  position: fixed; left: 50%; bottom: 26px; z-index: 80;
+  display: flex; gap: 8px;
+  transform: translate(-50%, 90px);
+  transition: transform 0.55s var(--out);
+}
+body.focus #nav { transform: translate(-50%, 0); }
+#nav button { width: 42px; height: 42px; border-radius: 50%; background: rgba(251,250,246,0.92); box-shadow: 0 8px 22px -12px rgba(60,45,25,0.4); display: grid; place-items: center; }
+
+/* Bottom controls & rights */
+#hint { position: fixed; left: 26px; bottom: 22px; z-index: 40; font-size: 12px; color: var(--mute); display: flex; flex-direction: column; gap: 4px; }
+#hint b { font-weight: 600; color: var(--ink); }
+#hint .rights { font-size: 11px; color: var(--mute); }
+body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none; }
+
+#layoutBtns {
+  position: fixed; right: 22px; bottom: 22px; z-index: 40;
+  display: flex; gap: 4px; padding: 4px; border-radius: 99px;
+  background: rgba(251,250,246,0.9); backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px -14px rgba(60,45,25,0.35);
+}
+#layoutBtns button { height: 30px; padding: 0 12px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--mute); }
+#layoutBtns button.on { background: var(--ink); color: var(--paper); }
+
+#tip {
+  position: fixed; left: 0; top: 0; z-index: 90; pointer-events: none;
+  padding: 6px 12px; border-radius: 99px; background: var(--ink); color: var(--paper);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+  opacity: 0; transform: translate(-50%, -50%) scale(.6);
+  transition: opacity 0.2s, transform 0.3s var(--spring);
+}
+#tip.on { opacity: 1; }
+#tip span { color: rgba(244,241,234,0.65); font-weight: 400; margin-left: 6px; }
+#toast {
+  position: fixed; left: 50%; bottom: 26px; z-index: 95;
+  transform: translate(-50%, 30px); opacity: 0;
+  padding: 10px 18px; border-radius: 99px; background: var(--ink); color: var(--paper);
+  font-size: 13px; font-weight: 500; transition: all 0.4s var(--out);
+}
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+.fly { position: fixed; z-index: 120; border-radius: 3px; background-size: cover; pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,0.25); }
+
+@media (max-width: 780px) {
+  #meta, #hint { display: none; }
+  #top { padding-top: 14px; }
+  #topRight { right: 12px; top: 12px; }
+  .top-pill .t { display: none; }
+  h1 { font-size: 9.8vw; }
+  #sub { font-size: 13px; margin: 10px auto 14px; }
+  #panel { left: 5vw; right: 5vw; width: auto; top: auto; bottom: 80px; transform: none; }
+  #pT { font-size: 8.2vw; }
+  #pN { display: none; }
+  #layoutBtns { right: 50%; transform: translateX(50%); bottom: 14px; }
+  body.grid #hero { transform: translate(-50%, -50%) translateY(-30vh) scale(0.62); }
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== 3-SECOND LIQUID-CHROME INTRO ==================== -->
+<div id="intro" role="dialog" aria-label="LectureLens intro">
+  <div class="intro-corner-tl">Not just watching.<br>Actually studying.</div>
+  <button class="intro-skip" id="skipIntro" type="button">Skip →</button>
+  <canvas id="introCanvas" width="1200" height="300" aria-label="LectureLens"></canvas>
+  <div class="intro-sub">built by PIXEL TITANS · Mayank Manrow</div>
+  <p class="intro-desc">Turn any YouTube lecture into an exam-focused study session — golden playline marks, timestamped EN/Hinglish tutor, PDF notes, quizzes &amp; a 1-page Exam Night Sheet.</p>
+  <div class="intro-bar"></div>
+</div>
+
+<!-- ==================== 3D BOOK LIBRARY STAGE ==================== -->
+<div id="stage"></div>
+
+<div id="top">
+  <div id="logo">LectureLens<small>by PIXEL TITANS · Mayank Manrow</small></div>
+  <div id="search">
+    <label id="sbox">
+      <svg viewBox="0 0 16 16" fill="none" stroke="#141414" stroke-width="1.6"><circle cx="7" cy="7" r="5.2"/><path d="m11 11 3.6 3.6"/></svg>
+      <input id="q" placeholder="Search 12 LectureLens features" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+    </label>
+    <div id="res"></div>
+  </div>
+</div>
+
+<div id="meta"><b>12</b> feature books · <b>3</b> phases<br>Cached backend · Zero wasted tokens</div>
+
+<div id="topRight">
+  <button class="top-pill" id="replayIntroBtn" type="button" title="Replay 3s intro">↻ <span class="t">Intro</span></button>
+  <a class="top-pill" href="/dashboard"><span class="t">Dashboard →</span></a>
+  <button class="top-pill" id="shelfBtn" type="button"><span class="t">My Shelf</span><span class="n" id="shelfN">0</span></button>
+</div>
+<div id="shelfDrop"><h4>Bookmarked features</h4><div id="shelfList"></div></div>
+
+<div id="hero">
+  <h1>Every <span id="mini" title="Shuffle the shelf"><span id="miniIn"><span class="mf a"></span><span class="mf b"></span></span></span> Feature.<br>One Study Shelf.</h1>
+  <p id="sub">Spin the shelf or click any book to explore what LectureLens does inside YouTube — free, fast, and connected to your Student Dashboard.</p>
+  <div class="cta-row">
+    <a class="cta-btn cta-teal" href="/download/extension">⬇ Download Extension (.zip)</a>
+    <a class="cta-btn cta-dark" href="/dashboard">Open Student Dashboard →</a>
+  </div>
+  <div id="chips"></div>
+</div>
+
+<div id="panel">
+  <div id="pCat">Phase 1</div>
+  <div id="pT">Topic Map</div>
+  <div id="pA">LectureLens Feature</div>
+  <div id="pM"><div><b id="pPh">Phase 1</b>tier</div><div><b id="pCa">Cached</b>backend</div><div><b id="pMo">Live</b>status</div></div>
+  <div id="pN"></div>
+  <div id="pB">
+    <button class="pb dark" id="pRead" type="button">Flip cover</button>
+    <button class="pb" id="pSave" type="button">Add to shelf</button>
+    <a class="pb teal" href="/download/extension">Get Extension</a>
+  </div>
+</div>
+
+<button id="close" type="button" aria-label="Close"><svg viewBox="0 0 14 14" stroke="currentColor" stroke-width="1.8"><path d="M2 2l10 10M12 2 2 12"/></svg></button>
+<div id="nav">
+  <button id="prev" type="button" aria-label="Previous"><svg viewBox="0 0 14 14" fill="none" stroke="#141414" stroke-width="1.7"><path d="M12 7H2m4-4L2 7l4 4"/></svg></button>
+  <button id="next" type="button" aria-label="Next"><svg viewBox="0 0 14 14" fill="none" stroke="#141414" stroke-width="1.7"><path d="M2 7h10M8 3l4 4-4 4"/></svg></button>
+</div>
+
+<div id="hint">
+  <span><b>Drag</b> to throw · <b>Scroll</b> to spin · <b>Click</b> any book to open</span>
+  <span class="rights">© 2026 Built by team <b>PIXEL TITANS (Mayank Manrow)</b> · <a href="/privacy" style="text-decoration:underline">Privacy</a></span>
+</div>
+
+<div id="layoutBtns">
+  <button data-l="orbit" class="on" type="button">Orbit</button>
+  <button data-l="grid" type="button">Grid</button>
+</div>
+
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* =========================================================================
+   1. 3-SECOND LIQUID-CHROME WORDMARK INTRO (inspired by IMAGINE recording)
+   ========================================================================= */
+const introEl = $('#intro');
+const ic = $('#introCanvas');
+const ictx = ic.getContext('2d');
+let introDone = false;
+let introTimer = null;
+let pointerX = 600, pointerY = 150;
+let introStart = performance.now();
+
+const blobs = [
+  { x: 0.16, y: 0.5, r: 170, vx: 0.24, c1: '#fbbf24', c2: '#b45309', c3: '#fef08a' }, // liquid gold
+  { x: 0.48, y: 0.46, r: 190, vx: -0.19, c1: '#a3e635', c2: '#4d7c0f', c3: '#ecfccb' }, // electric lime
+  { x: 0.80, y: 0.54, r: 185, vx: -0.22, c1: '#14b8a6', c2: '#0f766e', c3: '#a78bfa' }, // liquid chrome-teal
+];
+
+function drawIntroFrame(now) {
+  if (introDone) return;
+  const t = (now - introStart) / 1000;
+  const W = ic.width, H = ic.height;
+
+  ictx.clearRect(0, 0, W, H);
+
+  // Build offscreen mask text "LectureLens"
+  ictx.save();
+  ictx.font = '900 182px "Inter Tight", system-ui, sans-serif';
+  ictx.textAlign = 'center';
+  ictx.textBaseline = 'middle';
+  ictx.fillStyle = '#141414';
+  ictx.fillText('LectureLens', W / 2, H / 2 + 8);
+
+  // Paint moving metallic chrome / gold / lime blobs inside the bold letterforms
+  ictx.globalCompositeOperation = 'source-atop';
+  blobs.forEach((b, idx) => {
+    const cx = ((Math.sin(t * 1.45 + idx * 2.1) * 0.34 + 0.5) * W) * 0.72 + pointerX * 0.28;
+    const cy = ((Math.cos(t * 1.2 + idx * 1.7) * 0.22 + 0.5) * H) * 0.8 + pointerY * 0.2;
+    const rr = b.r + Math.sin(t * 3 + idx) * 26;
+    const grad = ictx.createRadialGradient(cx - rr * 0.25, cy - rr * 0.25, rr * 0.08, cx, cy, rr);
+    grad.addColorStop(0, b.c3);
+    grad.addColorStop(0.45, b.c1);
+    grad.addColorStop(0.8, b.c2);
+    grad.addColorStop(1, 'rgba(20,20,20,0)');
+    ictx.fillStyle = grad;
+    ictx.beginPath();
+    ictx.ellipse(cx, cy, rr * 1.25, rr * 0.9, Math.sin(t + idx) * 0.4, 0, Math.PI * 2);
+    ictx.fill();
+  });
+
+  // Crisp white liquid-gloss stripe sweeping horizontally
+  const shineX = ((t / 2.2) % 1.4 - 0.2) * W;
+  const sg = ictx.createLinearGradient(shineX - 90, 0, shineX + 90, H);
+  sg.addColorStop(0, 'rgba(255,255,255,0)');
+  sg.addColorStop(0.5, 'rgba(255,255,255,0.52)');
+  sg.addColorStop(1, 'rgba(255,255,255,0)');
+  ictx.fillStyle = sg;
+  ictx.fillRect(0, 0, W, H);
+  ictx.restore();
+
+  requestAnimationFrame(drawIntroFrame);
+}
+
+introEl.addEventListener('pointermove', e => {
+  const rect = ic.getBoundingClientRect();
+  if (!rect.width) return;
+  pointerX = ((e.clientX - rect.left) / rect.width) * ic.width;
+  pointerY = ((e.clientY - rect.top) / rect.height) * ic.height;
+});
+
+function finishIntro() {
+  if (introDone) return;
+  introDone = true;
+  clearTimeout(introTimer);
+  introEl.classList.add('hide');
+  t0 = performance.now(); // burst the 3D books out right as the intro clears!
+}
+
+function startIntro() {
+  introDone = false;
+  introStart = performance.now();
+  introEl.classList.remove('hide');
+  const bar = introEl.querySelector('.intro-bar');
+  bar.style.animation = 'none';
+  void bar.offsetWidth;
+  bar.style.animation = '';
+  requestAnimationFrame(drawIntroFrame);
+  clearTimeout(introTimer);
+  introTimer = setTimeout(finishIntro, 3000);
+}
+
+$('#skipIntro').onclick = finishIntro;
+$('#replayIntroBtn').onclick = () => { closeBook(); startIntro(); };
+
+/* =========================================================================
+   2. CUSTOM VECTOR SVG BOOK COVERS (zero external image failures!)
+   ========================================================================= */
+function makeCover(title, kicker, bg, fg, artSvg) {
+  const escT = title.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const lines = escT.split('\n');
+  const tspans = lines.map((l, i) => `<tspan x="28" dy="${i === 0 ? 0 : 40}">${l}</tspan>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 398">
+    <rect width="300" height="398" fill="${bg}"/>
+    <rect x="18" y="18" width="264" height="362" rx="6" fill="none" stroke="${fg}" stroke-opacity="0.16" stroke-width="1.5"/>
+    <text x="28" y="48" font-family="monospace" font-size="11" font-weight="700" letter-spacing="2" fill="${fg}" fill-opacity="0.68">${kicker}</text>
+    <g transform="translate(0, 108)">${artSvg}</g>
+    <text x="28" y="${lines.length > 1 ? 302 : 330}" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="35" letter-spacing="-1.2" fill="${fg}">${tspans}</text>
+    <text x="28" y="366" font-family="monospace" font-size="10" font-weight="700" letter-spacing="1.6" fill="${fg}" fill-opacity="0.52">LECTURELENS · PIXEL TITANS</text>
+  </svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+const FEATURES = [
+  { t: 'Topic Map\n& Colour Bar', a: 'Phase 1 Core', cat: 'Phase 1', cache: 'Cached', bg: '#0f766e', sp: '#0b524c', end: '#fde047', fg: '#f8f5ee',
+    note: 'Splits any YouTube lecture into teal (key), orange (definition), and pink (example) segments under the player. Click any block to jump to the exact second.',
+    art: '<rect x="34" y="44" width="232" height="22" rx="11" fill="#f8f5ee" fill-opacity="0.18"/><rect x="34" y="44" width="96" height="22" rx="11" fill="#5eead4"/><rect x="134" y="44" width="60" height="22" rx="6" fill="#fbbf24"/><rect x="198" y="44" width="68" height="22" rx="11" fill="#f472b6"/><circle cx="82" cy="96" r="10" fill="#5eead4"/><circle cx="150" cy="96" r="10" fill="#fbbf24"/><circle cx="218" cy="96" r="10" fill="#f472b6"/>' },
+  { t: 'Golden\nPlayline Marks', a: 'Phase 1 Core', cat: 'Phase 1', cache: 'Cached', bg: '#18181b', sp: '#09090b', end: '#fbbf24', fg: '#fef3c7',
+    note: 'Glowing golden ★ markers sit directly on YouTube’s native scrub bar to reveal the most important exam-matched concepts before you even press play.',
+    art: '<rect x="30" y="72" width="240" height="10" rx="5" fill="#3f3f46"/><rect x="30" y="72" width="110" height="10" rx="5" fill="#fbbf24"/><rect x="86" y="64" width="32" height="26" rx="4" fill="#fde047"/><rect x="184" y="64" width="38" height="26" rx="4" fill="#f59e0b"/><text x="102" y="52" text-anchor="middle" font-size="22" fill="#fde047">★</text><text x="203" y="52" text-anchor="middle" font-size="22" fill="#fde047">★</text>' },
+  { t: 'Exam Date\n& Auto-skip', a: 'Phase 1 Core', cat: 'Phase 1', cache: 'Saved DB', bg: '#f59e0b', sp: '#b45309', end: '#18181b', fg: '#18181b',
+    note: 'Asks when your exam is the moment you open a lecture (Tomorrow, 3d, 1w, custom date). Builds a focused watch plan and auto-skips low-priority parts (toggleable).',
+    art: '<rect x="78" y="18" width="144" height="114" rx="14" fill="#18181b"/><rect x="78" y="18" width="144" height="32" rx="14" fill="#fef3c7"/><text x="150" y="96" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="44" fill="#fde047">3d</text><text x="150" y="116" text-anchor="middle" font-family="monospace" font-size="11" fill="#fef3c7">14 MIN PLAN</text>' },
+  { t: 'Lecture\nTutor', a: 'EN / Hinglish', cat: 'Phase 1', cache: 'Cached', bg: '#ece7da', sp: '#cfc6b3', end: '#0f766e', fg: '#171614',
+    note: 'Answers doubts strictly from the lecture transcript and your uploaded notes in Simple English or Hinglish. Links exact timestamps or politely refuses off-topic questions.',
+    art: '<rect x="34" y="20" width="180" height="50" rx="16" fill="#0f766e"/><rect x="48" y="39" width="110" height="6" rx="3" fill="#fff" fill-opacity="0.8"/><rect x="48" y="51" width="76" height="6" rx="3" fill="#5eead4"/><rect x="86" y="84" width="180" height="44" rx="16" fill="#171614"/><text x="176" y="111" text-anchor="middle" font-family="monospace" font-size="13" font-weight="700" fill="#fde047">▶ 04:12 · Hinglish</text>' },
+  { t: 'My Notes\nUpload', a: 'PDF / TXT / MD', cat: 'AI & Notes', cache: 'Stored DB', bg: '#be185d', sp: '#831843', end: '#fce7f3', fg: '#fff1f2',
+    note: 'Upload your own PDF, TXT, or MD notes (or paste text) right under the Ask tab. The tutor reads from backend storage without burning extra tokens.',
+    art: '<rect x="92" y="16" width="116" height="122" rx="10" fill="#fff1f2"/><rect x="110" y="38" width="80" height="7" rx="3" fill="#be185d"/><rect x="110" y="54" width="66" height="6" rx="3" fill="#f472b6"/><rect x="110" y="68" width="74" height="6" rx="3" fill="#f472b6"/><rect x="110" y="96" width="80" height="24" rx="6" fill="#be185d"/><text x="150" y="112" text-anchor="middle" font-family="monospace" font-size="11" font-weight="700" fill="#fff">PDF · CITED</text>' },
+  { t: 'Final MCQ\n& Quizzes', a: 'Phase 1 Core', cat: 'Phase 1', cache: 'Cached', bg: '#1d4ed8', sp: '#1e3a8a', end: '#fde047', fg: '#eff6ff',
+    note: '2–3 checkpoint questions per topic plus an automatic End-of-Video MCQ Quiz when the lecture finishes. Every question saves the exact explaining second.',
+    art: '<circle cx="80" cy="40" r="14" fill="#4ade80"/><path d="M74 40l4 4 9-9" stroke="#14532d" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="108" y="35" width="150" height="10" rx="5" fill="#eff6ff" fill-opacity="0.8"/><circle cx="80" cy="82" r="14" fill="none" stroke="#eff6ff" stroke-opacity="0.5" stroke-width="3"/><rect x="108" y="77" width="124" height="10" rx="5" fill="#eff6ff" fill-opacity="0.45"/><circle cx="80" cy="120" r="14" fill="none" stroke="#eff6ff" stroke-opacity="0.5" stroke-width="3"/><rect x="108" y="115" width="138" height="10" rx="5" fill="#eff6ff" fill-opacity="0.45"/>' },
+  { t: 'Stuck\nDetector', a: 'Phase 1 Core', cat: 'Phase 1', cache: 'Cached', bg: '#facc15', sp: '#ca8a04', end: '#141414', fg: '#141414',
+    note: 'After two rewinds (≥ 3s back) of the same section, a floating prompt pops up once per part offering a simpler analogy and a 1-minute basics check.',
+    art: '<path d="M180 72a42 42 0 1 1-14-31" fill="none" stroke="#141414" stroke-width="11" stroke-linecap="round"/><polygon points="168,18 190,46 154,50" fill="#141414"/><text x="150" y="81" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="26" fill="#141414">2×</text>' },
+  { t: 'Exam\nMatch', a: 'Phase 2 Edge', cat: 'Phase 2', cache: 'Cached', bg: '#115e59', sp: '#042f2e', end: '#fef3c7', fg: '#f0fdfa',
+    note: 'Paste your syllabus and real past-paper questions. Topics get tagged verbatim with matching exam questions — unmatched topics stay honestly untagged.',
+    art: '<rect x="44" y="28" width="212" height="44" rx="10" fill="#fef3c7"/><text x="64" y="55" font-family="monospace" font-size="13" font-weight="700" fill="#115e59">Q1. Derive F = ma ★</text><rect x="44" y="84" width="176" height="40" rx="10" fill="#5eead4" fill-opacity="0.24"/><rect x="64" y="100" width="110" height="8" rx="4" fill="#99f6e4"/>' },
+  { t: 'Mistake\nReplay', a: 'Phase 2 Edge', cat: 'Phase 2', cache: 'Cached', bg: '#dc2626', sp: '#991b1b', end: '#fef2f2', fg: '#fef2f2',
+    note: 'Get a question wrong? Mistake Replay immediately jumps to the exact second that explains the concept and offers a fresh similar question to lock it in.',
+    art: '<polygon points="122,38 122,108 182,73" fill="#fef2f2"/><circle cx="150" cy="73" r="52" fill="none" stroke="#fef2f2" stroke-width="6" stroke-dasharray="12 8"/>' },
+  { t: 'Exam Night\nSheet', a: 'Phase 2 Edge', cat: 'Phase 2', cache: 'From DB', bg: '#f4efe4', sp: '#cfc8b8', end: '#0f766e', fg: '#141414',
+    note: 'One crisp printable page built from your key parts, past-paper matches, wrong quiz answers, Lost marks, definitions, and formulas — with timestamps.',
+    art: '<rect x="70" y="16" width="160" height="128" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="4"/><rect x="88" y="34" width="124" height="10" rx="3" fill="#0f766e"/><rect x="88" y="56" width="56" height="32" rx="4" fill="#fef3c7"/><rect x="156" y="56" width="56" height="32" rx="4" fill="#fce7f3"/><rect x="88" y="98" width="124" height="28" rx="4" fill="#e6f5f2"/>' },
+  { t: 'Search &\nTeach Back', a: 'Phase 2 Edge', cat: 'Phase 2', cache: 'Cached', bg: '#4f46e5', sp: '#312e81', end: '#e0e7ff', fg: '#eef2ff',
+    note: 'Search every YouTube lecture you’ve opened and jump to that second. Plus Teach It Back scores your own explanation and flags missing points with timestamps.',
+    art: '<circle cx="134" cy="64" r="36" fill="none" stroke="#fde047" stroke-width="10"/><line x1="160" y1="90" x2="202" y2="132" stroke="#fde047" stroke-width="12" stroke-linecap="round"/><text x="134" y="71" text-anchor="middle" font-family="monospace" font-weight="700" font-size="16" fill="#eef2ff">92%</text>' },
+  { t: 'Board Reader\n& Extras', a: 'Phase 3 Extras', cat: 'Phase 3', cache: 'AI / Cache', bg: '#09090b', sp: '#000000', end: '#a3e635', fg: '#f4f4f5',
+    note: 'Capture paused slides/formulas for easy explanations (EN/Hinglish), Missing Basics 1-min checks, My Words teacher mapper, Why This Formula slider graph & Doubt Parking.',
+    art: '<path d="M36 96 Q 90 12, 150 74 T 264 56" fill="none" stroke="#a3e635" stroke-width="7" stroke-linecap="round"/><rect x="34" y="20" width="232" height="106" rx="10" fill="none" stroke="#52525b" stroke-width="2.5" stroke-dasharray="6 6"/>' },
+];
+
+const BOOKS = FEATURES.map((f, i) => ({
+  i,
+  t: f.t.replace(/\n/g, ' '),
+  tRaw: f.t,
+  a: f.a,
+  cat: f.cat,
+  cache: f.cache,
+  bg: f.bg,
+  sp: f.sp,
+  end: f.end,
+  note: f.note,
+  cover: makeCover(f.t, f.cat.toUpperCase(), f.bg, f.fg, f.art),
+  seed: Math.sin(i * 91.7) * 0.5 + 0.5,
+  tilt: [-14, 11, -7, 13, -12, 8, -15, 10, -6, 14, -10, 7][i],
+}));
+const BYI = [...BOOKS];
+const N = BOOKS.length;
+const CATS = ['Phase 1', 'Phase 2', 'Phase 3', 'AI & Notes'];
+
+/* ---------- Build 3D Books ---------- */
+const stage = $('#stage');
+BOOKS.forEach(b => {
+  const sh = document.createElement('div');
+  sh.className = 'shadow';
+  stage.appendChild(sh);
+
+  const el = document.createElement('div');
+  el.className = 'book';
+  el.innerHTML = `<div class="b3d" style="--bg:${b.bg};--sp:${b.sp};--end:${b.end}">
+    <div class="face back"></div><div class="face spine"></div><div class="face edge"></div><div class="face top"></div><div class="face bot"></div>
+    <div class="face page1"><small>${b.cat} · LectureLens</small><b>${b.t}</b><p>${b.note}</p><i>${b.cache} · PIXEL TITANS</i></div>
+    <div class="face front"><div class="cv"><img alt="${b.t}" draggable="false" src="${b.cover}"></div><div class="inside"></div></div>
+  </div>`;
+  stage.appendChild(el);
+  b.el = el; b.sh = sh; b.b3d = el.firstElementChild; b.front = el.querySelector('.front');
+  b.p = { x: innerWidth / 2, y: innerHeight / 2, z: 0, rx: 0, ry: 0, rz: 0, s: 0.2, o: 0, open: 0 };
+  b.v = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 0, o: 0, open: 0 };
+  b.tg = { ...b.p }; b.hov = 0; b.active = true;
+});
+
+/* ---------- State & Sizing ---------- */
+let W = innerWidth, H = innerHeight, MOB = W < 780, BW = 0, BH = 0;
+let mode = 'orbit', focusB = null, cat = null, query = '', phase = -0.35, phaseV = 0, mx = 0.5, my = 0.5, px = W / 2, py = H / 2, t0 = performance.now(), drag = null, stageDrag = null;
+function sizes() {
+  W = innerWidth; H = innerHeight; MOB = W < 780;
+  BW = MOB ? Math.min(W * 0.29, 134) : Math.max(128, Math.min(W * 0.125, 212));
+  BH = BW * 1.327;
+  BOOKS.forEach(b => {
+    b.b3d.style.setProperty('--w', BW + 'px');
+    b.b3d.style.setProperty('--h', BH + 'px');
+    b.b3d.style.setProperty('--d', (BW * 0.088) + 'px');
+    b.sh.style.width = BW + 'px';
+    b.sh.style.height = BH + 'px';
+  });
+}
+sizes();
+addEventListener('resize', sizes);
+
+/* ---------- Filtering ---------- */
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const matches = b => (!cat || b.cat === cat) && (!query || norm(b.t + ' ' + b.a + ' ' + b.cat + ' ' + b.note).includes(norm(query)));
+function refilter() {
+  BOOKS.forEach(b => {
+    const a = matches(b);
+    if (a !== b.active) { b.active = a; if (!a) { b.v.y -= 6; b.v.rz += (b.seed - 0.5) * 30; } }
+  });
+}
+
+$('#chips').innerHTML = CATS.map(c => `<button class="chip" data-c="${c}">${c}<em>${BOOKS.filter(b => b.cat === c).length}</em></button>`).join('');
+$$('.chip').forEach(ch => ch.onclick = () => {
+  cat = cat === ch.dataset.c ? null : ch.dataset.c;
+  $$('.chip').forEach(x => x.classList.toggle('on', x.dataset.c === cat));
+  refilter();
+  phaseV += 0.03;
+  toast(cat ? `${BOOKS.filter(matches).length} book(s) in ${cat}` : 'Showing all 12 features');
+});
+
+/* ---------- Orbit Superellipse Path ---------- */
+let PATH = null;
+function buildPath(rx, ry) {
+  const pts = [], M = 720;
+  let L = 0;
+  for (let i = 0; i <= M; i++) {
+    const a = i / M * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    const x = Math.sign(c) * Math.pow(Math.abs(c), 0.5) * rx;
+    const y = Math.sign(s) * Math.pow(Math.abs(s), 0.5) * ry;
+    if (i) L += Math.hypot(x - pts[i - 1].x, y - pts[i - 1].y);
+    pts.push({ x, y, L });
+  }
+  PATH = { pts, L, rx, ry };
+}
+function onPath(u) {
+  u = ((u % 1) + 1) % 1;
+  const tgt = u * PATH.L, p = PATH.pts;
+  let lo = 0, hi = p.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p[m].L < tgt) lo = m; else hi = m; }
+  const k = (tgt - p[lo].L) / Math.max(1e-6, p[hi].L - p[lo].L);
+  return { x: p[lo].x + (p[hi].x - p[lo].x) * k, y: p[lo].y + (p[hi].y - p[lo].y) * k };
+}
+
+function targets(t) {
+  const act = BOOKS.filter(b => b.active), n = Math.max(1, act.length);
+  const cx = W / 2, cy = H * (MOB ? 0.52 : 0.53);
+  BOOKS.forEach(b => {
+    const tg = b.tg, k = act.indexOf(b), d = 0.6 + b.seed * 0.8;
+    const bob = Math.sin(t * 0.7 + b.i * 1.7) * 5, sway = Math.sin(t * 0.45 + b.i) * 2.2;
+    if (focusB) {
+      if (b === focusB) {
+        const fs = MOB ? Math.min(1.25, H * 0.3 / BH) : Math.min(1.55, H * 0.54 / BH);
+        const fx = MOB ? W / 2 + BW * fs * 0.28 : Math.max(BW * fs * 1.45 + 30, W * 0.52 - BW * fs / 2 - 20);
+        Object.assign(tg, { x: fx, y: MOB ? H * 0.33 : H * 0.5, z: 120, rz: 0, rx: (my - 0.5) * -6, ry: -12 + (mx - 0.5) * 10, s: fs, o: 1, open: b.openT || 0 });
+      } else {
+        const a = Math.atan2(b.p.y - cy, b.p.x - cx);
+        Object.assign(tg, { x: cx + Math.cos(a) * W * 0.62, y: cy + Math.sin(a) * H * 0.62, z: -200, rz: b.tilt * 1.4, rx: 0, ry: 0, s: 0.8, o: 0, open: 0 });
+      }
+      return;
+    }
+    if (!b.active) { Object.assign(tg, { y: H + BH * 1.2, z: 0, rz: b.tilt + 60 * (b.seed - 0.5), s: 0.9, o: 0, open: 0, rx: 30, ry: 0 }); return; }
+    if (mode === 'orbit') {
+      const rx = MOB ? W * 0.49 : W * 0.42, ry = MOB ? H * 0.4 : H * 0.41;
+      if (!PATH || PATH.rx !== rx || PATH.ry !== ry) buildPath(rx, ry);
+      const q = onPath(phase / (Math.PI * 2) + k / n);
+      const topPush = q.y < 0 ? Math.max(0, 1 - Math.abs(q.x) / (W * 0.22)) * Math.min(1, -q.y / ry * 1.4) : 0;
+      let x = cx + q.x + (mx - 0.5) * -32 * d, y = cy + q.y - Math.pow(topPush, 0.8) * (H * 0.16 + BH * 0.35) + (my - 0.5) * -22 * d + bob;
+      const dx = x - px, dy = y - py, dist = Math.hypot(dx, dy), R = BW * 1.2;
+      if (!b.hov && dist < R && !drag) { const f = (1 - dist / R) * BW * 0.32; x += dx / dist * f; y += dy / dist * f; }
+      Object.assign(tg, { x, y, z: b.hov ? 70 : 0, rz: b.tilt + sway + (b.hov ? -b.tilt * 0.55 : 0), rx: (my - 0.5) * -14 + (b.hov ? -6 : 0), ry: (mx - 0.5) * 20 + (b.hov ? 8 : 0), s: (1 - topPush * 0.25) * (b.hov ? 1.07 : 1), o: 1, open: b.hov ? 0.08 : 0 });
+    } else {
+      const cols = MOB ? 3 : Math.min(6, n), rows = Math.ceil(n / cols), sc = MOB ? 0.8 : Math.min(0.76, (H * 0.23) / BH);
+      const gw = BW * sc + (MOB ? 12 : 24), gh = BH * sc + (MOB ? 16 : 28), col = k % cols, row = Math.floor(k / cols);
+      const inRow = row === rows - 1 ? n - row * cols : cols;
+      const x = cx + (col - (inRow - 1) / 2) * gw + (mx - 0.5) * -10, y = H * (MOB ? 0.62 : 0.67) + (row - (rows - 1) / 2) * gh + (my - 0.5) * -7;
+      Object.assign(tg, { x, y, z: b.hov ? 60 : 0, rz: (b.hov ? 0 : b.tilt * 0.1) + sway * 0.3, rx: (my - 0.5) * -10 + (b.hov ? -8 : 0), ry: (mx - 0.5) * 14, s: sc * (b.hov ? 1.08 : 1), o: 1, open: b.hov ? 0.08 : 0 });
+    }
+  });
+}
+
+const K = { x: 120, y: 120, z: 140, rx: 160, ry: 160, rz: 120, s: 170, o: 90, open: 110 };
+const C = { x: 17, y: 17, z: 20, rx: 18, ry: 18, rz: 15, s: 21, o: 19, open: 20 };
+function step(b, dt) {
+  for (const k in K) {
+    if (b === drag?.b && (k === 'x' || k === 'y')) continue;
+    const a = (b.tg[k] - b.p[k]) * K[k] - b.v[k] * C[k];
+    b.v[k] += a * dt;
+    b.p[k] += b.v[k] * dt;
+  }
+}
+function render(b, zi) {
+  const p = b.p;
+  b.el.style.transform = `translate3d(${p.x - BW / 2}px,${p.y - BH / 2}px,${p.z}px) rotateZ(${p.rz}deg) rotateX(${p.rx}deg) rotateY(${p.ry}deg) scale(${p.s})`;
+  b.el.style.opacity = Math.max(0, Math.min(1, p.o));
+  b.el.style.zIndex = zi;
+  b.front.style.setProperty('--open', Math.max(0, p.open).toFixed(4));
+  b.front.style.setProperty('--gx', ((p.ry - p.rz * 0.4) * 1.6) + '%');
+  const lift = Math.max(0, p.z) / 120;
+  b.sh.style.transform = `translate(${p.x - BW / 2 + 10 + lift * 24}px,${p.y - BH / 2 + 20 + lift * 42}px) rotate(${p.rz}deg) scale(${p.s * (0.94 - lift * 0.06)})`;
+  b.sh.style.opacity = Math.max(0, Math.min(1, p.o)) * (0.78 - lift * 0.35);
+  b.sh.style.zIndex = zi - 1;
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  if (!introDone) { requestAnimationFrame(loop); return; }
+  if (mode === 'orbit' && !focusB && !stageDrag) phase += dt * 0.036;
+  phase += phaseV; phaseV *= Math.pow(0.93, dt * 60);
+  targets(t);
+  const order = [...BOOKS].sort((a, b) => (a.p.z + a.p.s * 40) - (b.p.z + b.p.s * 40));
+  order.forEach((b, i) => {
+    const delay = 0.06 + b.i * 0.055;
+    if (t < delay) { b.p.x = W / 2; b.p.y = H * 0.52; b.p.s = 0.15; b.p.o = 0; b.p.rz = b.tilt * 2.5; }
+    for (let s = 0; s < 4; s++) step(b, dt / 4);
+    render(b, b === focusB ? 65 : (b === drag?.b || b.hov) ? 28 : 2 + i * 2);
+  });
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Pointer Interactions ---------- */
+const tip = $('#tip');
+function setTip(b, txt) {
+  if (!b) { tip.classList.remove('on'); return; }
+  tip.innerHTML = `${txt || b.t}<span>${b.cat}</span>`;
+  tip.classList.add('on');
+}
+BOOKS.forEach(b => {
+  b.el.addEventListener('pointerenter', () => { if (focusB || drag) return; b.hov = 1; setTip(b); });
+  b.el.addEventListener('pointerleave', () => { b.hov = 0; if (!drag) setTip(null); });
+  b.el.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (focusB && b !== focusB) return;
+    if (focusB === b) { b.openT = b.openT > 0.5 ? 0 : 0.92; return; }
+    drag = { b, sx: e.clientX, sy: e.clientY, ox: b.p.x - e.clientX, oy: b.p.y - e.clientY, lx: e.clientX, ly: e.clientY, vx: 0, vy: 0, moved: false, t: performance.now() };
+    b.el.setPointerCapture(e.pointerId);
+    b.el.classList.add('drag');
+  });
+});
+addEventListener('pointermove', e => {
+  px = e.clientX; py = e.clientY; mx = px / W; my = py / H;
+  tip.style.transform = `translate(${px + 18}px,${py + 22}px) scale(${tip.classList.contains('on') ? 1 : 0.6})`;
+  if (drag) {
+    const b = drag.b, now = performance.now(), dtm = Math.max(1, now - drag.t);
+    drag.vx = drag.vx * 0.6 + (e.clientX - drag.lx) / dtm * 16 * 0.4;
+    drag.vy = drag.vy * 0.6 + (e.clientY - drag.ly) / dtm * 16 * 0.4;
+    drag.lx = e.clientX; drag.ly = e.clientY; drag.t = now;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) { drag.moved = true; setTip(b, 'Throw it'); }
+    b.p.x = e.clientX + drag.ox; b.p.y = e.clientY + drag.oy;
+    b.tg.z = 110; b.tg.s = 1.08; b.tg.rz = b.tilt + drag.vx * 2; b.v.x = 0; b.v.y = 0;
+  }
+  if (stageDrag) { const dx = e.clientX - stageDrag.lx; stageDrag.lx = e.clientX; phaseV = dx * -0.0007 + phaseV * 0.4; phase += dx * -0.0028; }
+});
+addEventListener('pointerup', () => {
+  if (drag) {
+    const d = drag; drag = null; d.b.el.classList.remove('drag');
+    if (!d.moved) openBook(d.b);
+    else { d.b.v.x = d.vx * 55; d.b.v.y = d.vy * 55; d.b.v.rz = d.vx * 36; toast('Smooth throw!'); }
+    setTip(d.b.hov && !focusB ? d.b : null);
+  }
+  stageDrag = null;
+});
+stage.addEventListener('pointerdown', e => { if (focusB) { closeBook(); return; } if (mode === 'orbit') stageDrag = { lx: e.clientX }; });
+addEventListener('wheel', e => { if (focusB || !introDone) return; e.preventDefault(); phaseV += (e.deltaY + e.deltaX) * 0.00009; }, { passive: false });
+
+/* ---------- Open / Close Book ---------- */
+function openBook(b) {
+  if (focusB === b) return;
+  focusB = b; b.hov = 0; b.openT = 0; setTip(null);
+  document.body.classList.add('focus');
+  $('#pCat').textContent = `${b.cat} · ${b.a}`;
+  $('#pT').textContent = b.t;
+  $('#pA').textContent = 'LectureLens by PIXEL TITANS';
+  $('#pPh').textContent = b.cat;
+  $('#pCa').textContent = b.cache;
+  $('#pMo').textContent = 'v2.2 Live';
+  $('#pN').textContent = b.note;
+  syncSave();
+  clearTimeout(b._ot);
+  b._ot = setTimeout(() => { if (focusB === b) b.openT = 0.92; }, 600);
+}
+function closeBook() {
+  if (!focusB) return;
+  focusB.openT = 0; focusB.v.rz += 36; focusB = null;
+  document.body.classList.remove('focus');
+}
+function cycle(dir) {
+  if (!focusB) return;
+  const act = BOOKS.filter(b => b.active);
+  const i = act.indexOf(focusB);
+  const nb = act[(i + dir + act.length) % act.length];
+  focusB.openT = 0; focusB = null; openBook(nb);
+}
+$('#close').onclick = closeBook;
+$('#prev').onclick = () => cycle(-1);
+$('#next').onclick = () => cycle(1);
+$('#pRead').onclick = () => { if (!focusB) return; focusB.openT = focusB.openT > 0.5 ? 0.16 : 0.92; };
+
+/* ---------- My Shelf ---------- */
+const shelf = new Set();
+function syncSave() {
+  const on = focusB && shelf.has(focusB.i);
+  $('#pSave').textContent = on ? 'On your shelf ✓' : 'Add to shelf';
+  $('#pSave').classList.toggle('saved', !!on);
+}
+function renderShelf() {
+  $('#shelfN').textContent = shelf.size;
+  $('#shelfList').innerHTML = shelf.size
+    ? [...shelf].map(i => `<i data-i="${i}" title="${BYI[i].t}" style="background-image:url('${BYI[i].cover}');background-color:${BYI[i].bg}"></i>`).join('')
+    : '<div class="e">Open any feature book and bookmark it here.</div>';
+  $$('#shelfList i').forEach(x => x.onclick = () => { $('#shelfDrop').classList.remove('on'); openBook(BYI[+x.dataset.i]); });
+}
+renderShelf();
+$('#pSave').onclick = () => {
+  const b = focusB; if (!b) return;
+  if (shelf.has(b.i)) { shelf.delete(b.i); renderShelf(); syncSave(); toast('Removed from shelf'); return; }
+  shelf.add(b.i); syncSave();
+  const r = b.front.getBoundingClientRect(), to = $('#shelfBtn .n').getBoundingClientRect();
+  const f = document.createElement('div');
+  f.className = 'fly';
+  f.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;background-image:url('${b.cover}');background-color:${b.bg}`;
+  document.body.appendChild(f);
+  f.animate([
+    { transform: 'none', opacity: 1 },
+    { transform: `translate(${(to.left - r.left) * 0.55}px,${(to.top - r.top) * 0.4 - 70}px) scale(.42) rotate(-14deg)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(${to.left - r.left}px,${to.top - r.top}px) scale(.08) rotate(18deg)`, opacity: 0.4 }
+  ], { duration: 850, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
+  setTimeout(() => { f.remove(); renderShelf(); $('#shelfBtn').classList.add('bump'); setTimeout(() => $('#shelfBtn').classList.remove('bump'), 350); toast(`“${b.t}” saved to shelf`); }, 850);
+};
+$('#shelfBtn').onclick = e => { e.stopPropagation(); $('#shelfDrop').classList.toggle('on'); };
+addEventListener('pointerdown', e => {
+  if (!e.target.closest('#shelfDrop,#shelfBtn')) $('#shelfDrop').classList.remove('on');
+  if (!e.target.closest('#search')) $('#res').classList.remove('on');
+});
+
+/* ---------- Search ---------- */
+const q = $('#q'); let sel = 0;
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function hl(s) {
+  if (!query) return esc(s);
+  const i = norm(s).indexOf(norm(query));
+  return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + query.length)) + '</mark>' + esc(s.slice(i + query.length));
+}
+function renderRes() {
+  const list = BOOKS.filter(matches); sel = Math.min(sel, Math.max(0, list.length - 1));
+  $('#res').innerHTML = list.length
+    ? list.slice(0, 6).map((b, k) => `<div class="r${k === sel ? ' sel' : ''}" data-i="${b.i}"><i style="background-image:url('${b.cover}');background-color:${b.bg}"></i><div><b>${hl(b.t)}</b><span>${hl(b.cat)} · ${b.cache}</span></div></div>`).join('')
+    : `<div class="none">No features match “${esc(query)}”.</div>`;
+  $$('.r').forEach(r => {
+    r.onmouseenter = () => { BOOKS.forEach(b => b.hov = 0); BYI[+r.dataset.i].hov = 1; };
+    r.onmouseleave = () => BYI[+r.dataset.i].hov = 0;
+    r.onclick = () => { $('#res').classList.remove('on'); q.blur(); openBook(BYI[+r.dataset.i]); };
+  });
+}
+q.addEventListener('input', () => { query = q.value.trim(); sel = 0; refilter(); renderRes(); $('#res').classList.toggle('on', !!query || document.activeElement === q); });
+q.addEventListener('focus', () => { renderRes(); $('#res').classList.add('on'); });
+addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== q && introDone) { e.preventDefault(); q.focus(); }
+  if (e.key === 'Escape') { if (!introDone) finishIntro(); else if (document.activeElement !== q) closeBook(); }
+  if (focusB && e.key === 'ArrowRight') cycle(1);
+  if (focusB && e.key === 'ArrowLeft') cycle(-1);
+});
+
+/* ---------- Layouts & Mini Flipping Book ---------- */
+function setMode(m) {
+  mode = m;
+  document.body.classList.toggle('grid', m === 'grid');
+  $$('#layoutBtns button').forEach(b => b.classList.toggle('on', b.dataset.l === m));
+  BOOKS.forEach(b => { b.v.rz += (b.seed - 0.5) * 70; b.v.z += 280; });
+}
+$$('#layoutBtns button').forEach(b => b.onclick = () => setMode(b.dataset.l));
+
+let mi = 1, mflip = 0;
+const mA = $('#mini .a'), mB = $('#mini .b');
+const mset = (el, b) => { el.style.backgroundImage = `url('${b.cover}')`; el.style.backgroundColor = b.bg; };
+mset(mA, BYI[mi]);
+setInterval(() => { if (focusB || !introDone) return; mi = (mi + 1) % N; mflip++; mset(mflip % 2 ? mB : mA, BYI[mi]); $('#miniIn').style.transform = `rotate(-9deg) rotateY(${mflip * 180}deg)`; }, 2400);
+$('#mini').onclick = () => {
+  BOOKS.forEach(b => { b.tilt = Math.round((Math.random() - 0.5) * 32); b.v.x += (Math.random() - 0.5) * 850; b.v.y += (Math.random() - 0.5) * 850; b.v.rz += (Math.random() - 0.5) * 340; });
+  BOOKS.sort(() => Math.random() - 0.5); phaseV += 0.06; toast('Shelf shuffled');
+};
+
+let tt;
+function toast(s) { $('#toast').textContent = s; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 1900); }
+
+/* Boot */
+startIntro();
+requestAnimationFrame(t => { last = t; loop(t); });
+</script>
+</body>
+</html>

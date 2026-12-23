@@ -697,36 +697,56 @@
         renderModals();
       }
 
-      let extracted;
-      if (forceTranscript) {
-        const meta = window.LectureLensCaptions.getPageMetadata();
-        extracted = { ok: true, video_id: vid, title: meta.title, channel: meta.channel, duration: meta.duration, segments: forceTranscript, source: "manual" };
-      } else {
-        extracted = await window.LectureLensCaptions.extract(vid);
+      let saved = null;
+      if (!forceTranscript) {
+        // Check backend SQLite cache first so we don't re-extract captions or re-spend AI tokens
+        try {
+          const existing = await api(`/lectures/${encodeURIComponent(vid)}?device_id=${encodeURIComponent(state.deviceId)}`);
+          if (existing?.topics?.length) {
+            state.title = existing.title || state.title;
+            state.duration = existing.duration || state.duration;
+            saved = { topics: existing.topics, source: "backend-cache" };
+          }
+        } catch {
+          // Not cached yet — extract captions below
+        }
       }
 
-      if (!extracted.ok) {
-        state.title = extracted.title || "YouTube Lecture";
+      if (!saved) {
+        let extracted;
+        if (forceTranscript) {
+          const meta = window.LectureLensCaptions.getPageMetadata();
+          extracted = { ok: true, video_id: vid, title: meta.title, channel: meta.channel, duration: meta.duration, segments: forceTranscript, source: "manual" };
+        } else {
+          extracted = await window.LectureLensCaptions.extract(vid);
+        }
+
+        if (!extracted.ok) {
+          state.title = extracted.title || "YouTube Lecture";
+          state.duration = extracted.duration || 0;
+          state.loading = false;
+          state.error = extracted.error || "Could not read captions from this video.";
+          state.showManualTranscript = true;
+          renderAll();
+          return;
+        }
+
+        state.title = extracted.title;
         state.duration = extracted.duration || 0;
-        state.loading = false;
-        state.error = extracted.error || "Could not read captions from this video.";
-        state.showManualTranscript = true;
-        renderAll();
-        return;
+        saved = await api("/lectures", "POST", {
+          video_id: vid,
+          title: extracted.title,
+          transcript: extracted.segments,
+          duration: extracted.duration || 0,
+          channel: extracted.channel || "",
+          force_refresh: Boolean(forceTranscript),
+        });
+        state.sourceBadge = `${saved.source || ""}${extracted.source ? " · " + extracted.source : ""}`;
+      } else {
+        state.sourceBadge = "cached";
       }
 
-      state.title = extracted.title;
-      state.duration = extracted.duration || 0;
-      const saved = await api("/lectures", "POST", {
-        video_id: vid,
-        title: extracted.title,
-        transcript: extracted.segments,
-        duration: extracted.duration || 0,
-        channel: extracted.channel || "",
-        force_refresh: Boolean(forceTranscript),
-      });
       state.topics = saved.topics || [];
-      state.sourceBadge = `${saved.source || ""}${extracted.source ? " · " + extracted.source : ""}`;
       state.currentTopicId = state.topics[0]?.id || null;
       state.showManualTranscript = false;
       state.error = "";

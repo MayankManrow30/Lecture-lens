@@ -278,6 +278,31 @@ class TestLectureLensAPI(unittest.TestCase):
         deleted = client.delete(f"/notes/{nid}")
         self.assertEqual(deleted.status_code, 200)
 
+    def test_11_token_efficiency_caching(self):
+        topics = client.get("/lectures/test-newton-01").json()["topics"]
+        tid = topics[0]["id"]
+
+        # Explain simpler caches per 30s bucket & language
+        e1 = client.post("/explain", json={"video_id": "test-newton-01", "second": 145, "language": "English"}).json()
+        e2 = client.post("/explain", json={"video_id": "test-newton-01", "second": 148, "language": "English"}).json()
+        self.assertFalse(e1.get("cached"))
+        self.assertTrue(e2.get("cached"))
+
+        # Missing basics caches per topic_id
+        b1 = client.post("/basics", json={"topic_id": tid}).json()
+        b2 = client.post("/basics", json={"topic_id": tid}).json()
+        self.assertTrue(b2.get("cached"))
+
+        # My Words caches per video + input text
+        m1 = client.post("/mywords", json={"video_id": "test-newton-01", "second_teacher_text": "inertia mass"}).json()
+        m2 = client.post("/mywords", json={"video_id": "test-newton-01", "second_teacher_text": "inertia mass"}).json()
+        self.assertTrue(m2.get("cached"))
+
+        # Teach It Back caches per topic + explanation
+        t1 = client.post("/teachback", json={"topic_id": tid, "explanation": "Inertia resists any change."}).json()
+        t2 = client.post("/teachback", json={"topic_id": tid, "explanation": "Inertia resists any change."}).json()
+        self.assertTrue(t2.get("cached"))
+
 
 if __name__ == "__main__":
     unittest.main()
