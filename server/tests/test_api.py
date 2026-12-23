@@ -387,6 +387,40 @@ class TestLectureLensAPI(unittest.TestCase):
         self.assertIn("/script/install.sh", inst.text)
         self.assertIn("/script/install.ps1", inst.text)
 
+    def test_13_auth_and_billing_foundation(self):
+        # Signup
+        su = client.post(
+            "/auth/signup",
+            json={"email": "student@pec.edu.in", "password": "strongpassword123", "name": "Test Student"},
+        )
+        self.assertEqual(su.status_code, 200)
+        token = su.json()["token"]
+        self.assertEqual(su.json()["user"]["plan"], "free")
+
+        # Duplicate rejected
+        dup = client.post(
+            "/auth/signup",
+            json={"email": "student@pec.edu.in", "password": "strongpassword123"},
+        )
+        self.assertEqual(dup.status_code, 409)
+
+        # Wrong password rejected
+        bad = client.post("/auth/login", json={"email": "student@pec.edu.in", "password": "wrong"})
+        self.assertEqual(bad.status_code, 401)
+
+        # Login & /auth/me
+        li = client.post("/auth/login", json={"email": "student@pec.edu.in", "password": "strongpassword123"})
+        self.assertEqual(li.status_code, 200)
+        me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(me.status_code, 200)
+        self.assertTrue(me.json()["authenticated"])
+
+        # Checkout in free-beta mode unlocks Pro preview safely without charging
+        co = client.post("/billing/checkout", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(co.status_code, 200)
+        self.assertEqual(co.json()["action"], "beta_unlocked")
+        self.assertEqual(co.json()["user"]["plan"], "pro")
+
 
 if __name__ == "__main__":
     unittest.main()

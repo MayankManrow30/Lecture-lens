@@ -129,6 +129,17 @@ def init_db(db_path: str | None = None) -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT UNIQUE NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'pro')),
+                payment_ref TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_topics_video ON topics(video_id);
             CREATE INDEX IF NOT EXISTS idx_quizzes_topic ON quizzes(topic_id);
             CREATE INDEX IF NOT EXISTS idx_marks_device_video ON marks(device_id, video_id);
@@ -669,3 +680,68 @@ def delete_note(note_id: int, db_path: str | None = None) -> bool:
     with connect(db_path) as conn:
         cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
         return cur.rowcount > 0
+
+
+# ---------------------------------------------------------------------------
+# Update 4: Users & Billing helpers
+# ---------------------------------------------------------------------------
+def create_user(
+    email: str,
+    password_hash: str,
+    salt: str,
+    name: str = "",
+    db_path: str | None = None,
+) -> dict[str, Any] | None:
+    clean_email = email.strip().lower()
+    now = _utc_now()
+    with connect(db_path) as conn:
+        try:
+            cur = conn.execute(
+                "INSERT INTO users (email, name, password_hash, salt, plan, payment_ref, created_at) VALUES (?, ?, ?, ?, 'free', '', ?)",
+                (clean_email, name.strip()[:80], password_hash, salt, now),
+            )
+            return {
+                "id": cur.lastrowid,
+                "email": clean_email,
+                "name": name.strip()[:80],
+                "plan": "free",
+                "payment_ref": "",
+                "created_at": now,
+            }
+        except sqlite3.IntegrityError:
+            return None
+
+
+def get_user_by_email(email: str, db_path: str | None = None) -> dict[str, Any] | None:
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
+        return dict(row) if row else None
+
+
+def get_user_by_id(user_id: int, db_path: str | None = None) -> dict[str, Any] | None:
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT id, email, name, plan, payment_ref, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def set_user_plan(
+    user_id: int,
+    plan: str,
+    payment_ref: str = "",
+    db_path: str | None = None,
+) -> dict[str, Any] | None:
+    if plan not in ("free", "pro"):
+        raise ValueError("Invalid plan")
+    with connect(db_path) as conn:
+        conn.execute(
+            "UPDATE users SET plan = ?, payment_ref = ? WHERE id = ?",
+            (plan, payment_ref[:160], user_id),
+        )
+        row = conn.execute(
+            "SELECT id, email, name, plan, payment_ref, created_at FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        return dict(row) if row else None

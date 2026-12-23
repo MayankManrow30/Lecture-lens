@@ -11,14 +11,17 @@ Then open:
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import os
+import secrets
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -147,6 +150,23 @@ class MyWordsIn(BaseModel):
 class DeriveIn(BaseModel):
     formula: str = Field(..., min_length=1, max_length=300)
     context: str = ""
+
+
+class SignupIn(BaseModel):
+    email: str = Field(..., min_length=5, max_length=160)
+    password: str = Field(..., min_length=6, max_length=128)
+    name: str = ""
+
+
+class LoginIn(BaseModel):
+    email: str = Field(..., min_length=5, max_length=160)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class RazorpayVerifyIn(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
 
 
 # ---------------------------------------------------------------------------
@@ -1266,6 +1286,140 @@ def why_this_formula(payload: DeriveIn):
     data, source = ai.derive_formula(payload.formula, context=payload.context)
     db.set_cache(cache_key, data, source)
     return {**data, "source": source, "cached": False}
+
+
+# ---------------------------------------------------------------------------
+# Update 4: Auth & Billing (zero secrets in Git or extension)
+# ---------------------------------------------------------------------------
+_RUNTIME_AUTH_SECRET = os.getenv("AUTH_SECRET", "").strip() or secrets.token_hex(32)
+
+
+def _hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
+    use_salt = salt or secrets.token_hex(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=use_salt.encode("utf-8"), n=2**14, r=8, p=1)
+    return dk.hex(), use_salt
+
+
+def _make_session_token(user_id: int, email: str) -> str:
+    payload = base64.urlsafe_b64encode(f"{user_id}:{email}".encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(_RUNTIME_AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _verify_session_token(auth_header: str | None) -> dict[str, Any] | None:
+    if not auth_header:
+        return None
+    token = auth_header.replace("Bearer ", "", 1).strip()
+    if "." not in token:
+        return None
+    payload, sig = token.split(".", 1)
+    expected = hmac.new(_RUNTIME_AUTH_SECRET.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return None
+    padded = payload + "=" * (-len(payload) % 4)
+    try:
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        uid_str, _email = decoded.split(":", 1)
+        return db.get_user_by_id(int(uid_str))
+    except Exception:
+        return None
+
+
+def _require_user(authorization: str | None) -> dict[str, Any]:
+    user = _verify_session_token(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    return user
+
+
+def _billing_status() -> dict[str, Any]:
+    rzp_id = os.getenv("RAZORPAY_KEY_ID", "").strip()
+    rzp_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+    pay_link = os.getenv("PAYMENT_LINK_URL", "").strip()
+    price_inr = int(os.getenv("PRO_PRICE_INR", "99") or "99")
+    live = bool((rzp_id and rzp_secret) or pay_link)
+    return {
+        "payments_configured": live,
+        "mode": "live" if live else "free-beta-preview",
+        "price_inr": price_inr,
+        "currency": "INR",
+        "razorpay_key_id": rzp_id,
+        "payment_link_url": pay_link,
+    }
+
+
+@app.post("/auth/signup")
+def auth_signup(payload: SignupIn):
+    if "@" not in payload.email or "." not in payload.email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    pw_hash, salt = _hash_password(payload.password)
+    user = db.create_user(payload.email, pw_hash, salt, name=payload.name)
+    if not user:
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    token = _make_session_token(user["id"], user["email"])
+    return {"token": token, "user": user, "billing": _billing_status()}
+
+
+@app.post("/auth/login")
+def auth_login(payload: LoginIn):
+    row = db.get_user_by_email(payload.email)
+    if not row:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    pw_hash, _ = _hash_password(payload.password, salt=row["salt"])
+    if not hmac.compare_digest(pw_hash, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    user = {k: row[k] for k in ("id", "email", "name", "plan", "payment_ref", "created_at")}
+    token = _make_session_token(user["id"], user["email"])
+    return {"token": token, "user": user, "billing": _billing_status()}
+
+
+@app.get("/auth/me")
+def auth_me(authorization: str | None = Header(default=None)):
+    user = _verify_session_token(authorization)
+    return {"authenticated": bool(user), "user": user, "billing": _billing_status()}
+
+
+@app.get("/billing/config")
+def billing_config():
+    return _billing_status()
+
+
+@app.post("/billing/checkout")
+def billing_checkout(authorization: str | None = Header(default=None)):
+    user = _require_user(authorization)
+    status = _billing_status()
+    if status["payment_link_url"]:
+        return {"action": "redirect", "url": status["payment_link_url"], "billing": status}
+    if status["payments_configured"] and status["razorpay_key_id"]:
+        return {
+            "action": "razorpay_ready",
+            "key_id": status["razorpay_key_id"],
+            "amount_paise": status["price_inr"] * 100,
+            "currency": "INR",
+            "billing": status,
+        }
+    # Safe free-beta preview unlock when payment keys aren't configured yet
+    updated = db.set_user_plan(user["id"], "pro", payment_ref="beta-preview")
+    return {
+        "action": "beta_unlocked",
+        "message": "Payments aren't live yet — Pro preview unlocked free for your account!",
+        "user": updated,
+        "billing": status,
+    }
+
+
+@app.post("/billing/verify-razorpay")
+def billing_verify_razorpay(payload: RazorpayVerifyIn, authorization: str | None = Header(default=None)):
+    user = _require_user(authorization)
+    secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="RAZORPAY_KEY_SECRET is not configured on the server.")
+    body = f"{payload.razorpay_order_id}|{payload.razorpay_payment_id}".encode("utf-8")
+    expected = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, payload.razorpay_signature):
+        raise HTTPException(status_code=400, detail="Invalid payment signature.")
+    updated = db.set_user_plan(user["id"], "pro", payment_ref=payload.razorpay_payment_id)
+    return {"verified": True, "user": updated}
 
 
 # ---------------------------------------------------------------------------
