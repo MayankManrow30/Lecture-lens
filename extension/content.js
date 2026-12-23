@@ -1916,7 +1916,10 @@
 
     const header = el("div", { class: "ll-header" }, [
       el("div", { class: "ll-header-top" }, [
-        el("div", { class: "ll-brand", text: "LectureLens 2.2" }),
+        el("div", { class: "ll-brand" }, [
+          el("span", { class: "ll-logo-badge", text: "▶" }),
+          el("span", { text: "LectureLens" }),
+        ]),
         el("div", { class: "ll-row" }, [
           el("button", { class: "ll-icon-btn", type: "button", title: "Open Student Dashboard", text: "Dashboard ↗", onclick: () => sendBg({ type: "LL_OPEN_DASHBOARD" }) }),
           el("button", {
@@ -1950,7 +1953,7 @@
         ]),
         el("div", { class: "ll-pt-credit" }, [
           el("strong", { text: "PIXEL TITANS" }),
-          el("span", { text: "built by Mayank Manrow" }),
+          el("span", { text: "study companion · v2.3" }),
         ]),
       ]),
       el("div", { class: "ll-header-controls" }, [
@@ -2061,7 +2064,15 @@
         }),
       ])
     );
-    footer.appendChild(el("button", { class: "ll-btn ll-btn-primary", type: "button", text: "Capture board & explain", onclick: captureBoard }));
+    footer.appendChild(
+      el("button", { class: "ll-btn ll-btn-primary ll-btn-graphic", type: "button", onclick: captureBoard }, [
+        el("span", { text: "◈" }),
+        el("span", { text: "Capture board & explain" }),
+      ])
+    );
+    footer.appendChild(
+      el("div", { class: "ll-ext-credit", text: "PIXEL TITANS · Mayank · Krish · Hajot · Japsimran" })
+    );
 
     sidebarEl.appendChild(header);
     sidebarEl.appendChild(tabs);

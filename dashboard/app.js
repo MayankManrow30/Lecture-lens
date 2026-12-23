@@ -138,57 +138,98 @@ function selectTab(tabId) {
 function renderOverview(data) {
   const { stats, exam, weak_topics, recent_marks } = data;
 
-  // KPIs
+  // Exam Target Card
   const days = exam?.days_left;
-  document.getElementById("kpi-days").textContent =
-    days === null || days === undefined ? "Not set" : days >= 0 ? `${days}d` : "Done";
+  const daysLabel = days === null || days === undefined ? "—" : days >= 0 ? `${days}d` : "Done";
+  document.getElementById("kpi-days").textContent = daysLabel;
   document.getElementById("kpi-level").textContent = `Level: ${exam?.level || "Intermediate"}`;
+  document.getElementById("exam-badge-pill").textContent =
+    days !== null && days !== undefined && days >= 0 ? `EXAM IN ${days} DAY${days === 1 ? "" : "S"}` : "EXAM PLAN READY";
 
   document.getElementById("kpi-lectures").textContent = String(stats.lectures_count);
-  document.getElementById("kpi-topics").textContent = `${stats.topics_count} topics mapped`;
+  document.getElementById("kpi-topics").textContent = String(stats.topics_count);
+  document.getElementById("kpi-minutes").textContent = `${stats.focused_minutes}m`;
+  document.getElementById("kpi-matched").textContent = String(stats.exam_matched_topics);
 
-  document.getElementById("kpi-minutes").textContent = `${stats.focused_minutes} min`;
-  document.getElementById("kpi-matched").textContent = `${stats.exam_matched_topics} exam match${stats.exam_matched_topics === 1 ? "" : "es"}`;
+  const weakCount = stats.lost_count + stats.wrong_count;
+  document.getElementById("kpi-weak-delta").textContent = `${weakCount} weak spot${weakCount === 1 ? "" : "s"}`;
+  const chip = document.getElementById("status-chip");
+  chip.textContent = weakCount > 0 ? "REVISE NEEDED" : "ON TRACK";
+  chip.className = `status-chip${weakCount > 0 ? " chip-warn" : ""}`;
 
-  document.getElementById("kpi-weak").textContent = String(stats.lost_count + stats.wrong_count);
-  document.getElementById("kpi-got").textContent = `${stats.got_count} Got it · ${stats.doubt_count} Doubts`;
-
-  // Confidence bar
+  // Confidence Composition Bar
   const totalMarks = stats.got_count + stats.lost_count + stats.wrong_count + stats.doubt_count;
+  const pctNum = (n) => (totalMarks ? Math.round((n / totalMarks) * 100) : 0);
   const pct = (n) => (totalMarks ? `${((n / totalMarks) * 100).toFixed(1)}%` : "0%");
   document.getElementById("bar-got").style.width = pct(stats.got_count);
   document.getElementById("bar-lost").style.width = pct(stats.lost_count);
   document.getElementById("bar-wrong").style.width = pct(stats.wrong_count);
   document.getElementById("bar-doubt").style.width = pct(stats.doubt_count);
+  document.getElementById("pct-got").textContent = `${pctNum(stats.got_count)}%`;
+  document.getElementById("pct-lost").textContent = `${pctNum(stats.lost_count + stats.wrong_count)}%`;
+  document.getElementById("pct-doubt").textContent = `${pctNum(stats.doubt_count)}%`;
   document.getElementById("leg-got").textContent = String(stats.got_count);
   document.getElementById("leg-lost").textContent = String(stats.lost_count);
   document.getElementById("leg-wrong").textContent = String(stats.wrong_count);
   document.getElementById("leg-doubt").textContent = String(stats.doubt_count);
+  const denom = stats.got_count + stats.lost_count + stats.wrong_count;
+  document.getElementById("confidence-pct").textContent = denom ? `${Math.round((stats.got_count / denom) * 100)}% confident` : "No marks yet";
 
-  const gotLostDenom = stats.got_count + stats.lost_count + stats.wrong_count;
-  document.getElementById("confidence-pct").textContent = gotLostDenom
-    ? `${Math.round((stats.got_count / gotLostDenom) * 100)}% confident`
-    : "No marks yet";
+  // Radar stats + dynamic SVG polygon
+  document.getElementById("rad-got").textContent = String(stats.got_count);
+  document.getElementById("rad-lost").textContent = String(weakCount);
+  document.getElementById("rad-doubt").textContent = String(stats.doubt_count);
+  const norm = (val, max) => Math.max(0.28, Math.min(1, val / Math.max(1, max)));
+  const vals = [
+    norm(stats.topics_count, 10),
+    norm(stats.exam_matched_topics, 6),
+    norm(stats.wrong_count + 1, 5),
+    norm(stats.got_count, 8),
+    norm(stats.lectures_count, 5),
+    norm(stats.doubt_count, 5),
+  ];
+  const angles = [-90, -30, 30, 90, 150, 210].map((d) => (d * Math.PI) / 180);
+  const pts = vals.map((r, i) => `${(100 + Math.cos(angles[i]) * 72 * r).toFixed(1)},${(90 + Math.sin(angles[i]) * 66 * r).toFixed(1)}`).join(" ");
+  const rShape = document.getElementById("radar-shape");
+  if (rShape) rShape.setAttribute("points", pts);
 
-  // Weak topics
+  // Hatched Bar Chart
+  const maxBar = Math.max(1, stats.lectures_count, stats.topics_count, stats.exam_matched_topics, stats.got_count);
+  const barH = (v) => `${Math.max(14, Math.round((v / maxBar) * 86))}%`;
+  document.getElementById("bv-lec").textContent = String(stats.lectures_count);
+  document.getElementById("bv-top").textContent = String(stats.topics_count);
+  document.getElementById("bv-mat").textContent = String(stats.exam_matched_topics);
+  document.getElementById("bv-got").textContent = String(stats.got_count);
+  document.getElementById("bf-lec").style.height = barH(stats.lectures_count);
+  document.getElementById("bf-top").style.height = barH(stats.topics_count);
+  document.getElementById("bf-mat").style.height = barH(stats.exam_matched_topics);
+  document.getElementById("bf-got").style.height = barH(stats.got_count);
+
+  // Weekly Digest Headline + Weak topics
+  const digestHeadline = document.getElementById("digest-headline");
+  if (digestHeadline) {
+    digestHeadline.textContent = weakCount > 0
+      ? `${weakCount} weak spot(s) across ${weak_topics.length} lecture(s) need quick replay before your exam.`
+      : stats.lectures_count > 0
+        ? `Great progress — ${stats.lectures_count} lecture(s) mapped with zero unresolved weak spots.`
+        : "Open a YouTube lecture or load the sample physics chapter to start tracking weak spots.";
+  }
+
   const weakWrap = document.getElementById("weak-topics-list");
   weakWrap.textContent = "";
   if (!weak_topics.length) {
-    weakWrap.appendChild(el("p", { class: "muted", text: "No weak spots recorded yet. Tap “Lost” in the Chrome extension while watching." }));
+    weakWrap.appendChild(el("li", { class: "muted", text: "No weak spots recorded yet." }));
   } else {
-    for (const w of weak_topics) {
+    for (const w of weak_topics.slice(0, 3)) {
       weakWrap.appendChild(
-        el("div", { class: "list-item" }, [
-          el("div", {}, [
-            el("strong", { text: w.title }),
-            el("div", { class: "muted", text: `${w.lost_or_wrong} weak mark(s) · Latest: ${w.latest_note}` }),
-          ]),
+        el("li", {}, [
+          el("span", { text: `• ${w.title.slice(0, 26)}` }),
           el("a", {
             class: "ts-link",
             href: `https://www.youtube.com/watch?v=${encodeURIComponent(w.video_id)}&t=${w.latest_second}s`,
             target: "_blank",
             rel: "noopener",
-            text: `▶ ${fmtTime(w.latest_second)}`,
+            text: fmtTime(w.latest_second),
           }),
         ])
       );
@@ -222,7 +263,6 @@ function renderOverview(data) {
     }
   }
 
-  // Populate planner form with saved profile
   if (exam) {
     document.getElementById("plan-date").value = exam.date || "";
     document.getElementById("plan-level").value = exam.level || "Intermediate";

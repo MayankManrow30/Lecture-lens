@@ -900,3 +900,41 @@
 .ll-file-label input[type="file"] {
   display: none;
 }
+
+/* Crisp Extension Vector Graphics & Branding */
+.ll-logo-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--ll-accent);
+  color: #fff;
+  font-size: 10px;
+  box-shadow: 0 2px 8px rgba(15, 118, 110, 0.35);
+}
+
+.ll-btn-graphic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ll-ext-credit {
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  color: var(--ll-muted);
+  margin-top: 2px;
+}
+
+/* Subtle decorative accent header stripe on sidebar */
+#ll-sidebar::before {
+  content: "";
+  display: block;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #0f766e 0%, #f59e0b 55%, #ec4899 100%);
+  flex-shrink: 0;
+}

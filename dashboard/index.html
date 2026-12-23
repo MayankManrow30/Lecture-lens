@@ -3,86 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark light">
   <script>
     try {
       const saved = localStorage.getItem("ll-color-scheme");
-      document.querySelector('meta[name="color-scheme"]').content = saved || "light dark";
+      document.querySelector('meta[name="color-scheme"]').content = saved || "dark";
     } catch {}
   </script>
   <title>LectureLens — Student Dashboard · PIXEL TITANS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/dashboard/assets/styles.css">
 </head>
 <body>
+  <div class="grain-backdrop" aria-hidden="true"></div>
+
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">LL</span>
-        <div>
-          <h1>LectureLens</h1>
-          <p class="subtitle">by <strong>PIXEL TITANS</strong> · Mayank Manrow</p>
-        </div>
-      </div>
+      <a href="/install" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>LectureLens</strong>
+          <span>by PIXEL TITANS</span>
+        </span>
+      </a>
+
+      <nav class="tablist" role="tablist" aria-label="Student dashboard sections">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">Overview</button>
+        <button type="button" role="tab" id="tab-lectures" aria-selected="false" data-panel="panel-lectures">Lectures</button>
+        <button type="button" role="tab" id="tab-planner" aria-selected="false" data-panel="panel-planner">Exam Match</button>
+        <button type="button" role="tab" id="tab-revise" aria-selected="false" data-panel="panel-revise">Revise</button>
+        <button type="button" role="tab" id="tab-search" aria-selected="false" data-panel="panel-search">Search</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-panel="panel-settings">Settings</button>
+      </nav>
 
       <div class="topbar-actions">
-        <a href="/install" class="btn btn-secondary">Get Extension</a>
-        <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="Toggle color theme">
-          <span class="theme-label-light">☾ Dark</span>
-          <span class="theme-label-dark">☀ Light</span>
+        <a href="/install" class="btn btn-ghost btn-sm">Get Extension</a>
+        <button id="theme-toggle" class="btn btn-ghost btn-sm" type="button" aria-label="Toggle color theme">
+          <span class="theme-label-light">Dark</span>
+          <span class="theme-label-dark">Light</span>
         </button>
-        <button id="btn-refresh" class="btn btn-primary" type="button">Refresh</button>
+        <button id="btn-refresh" class="btn btn-white btn-sm" type="button">Refresh</button>
       </div>
     </div>
-
-    <nav class="tablist-wrap" aria-label="Dashboard sections">
-      <div class="tablist" role="tablist" aria-label="Student dashboard tabs">
-        <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">Overview</button>
-        <button type="button" role="tab" id="tab-lectures" aria-selected="false" data-panel="panel-lectures">My Lectures</button>
-        <button type="button" role="tab" id="tab-planner" aria-selected="false" data-panel="panel-planner">Exam Planner &amp; Match</button>
-        <button type="button" role="tab" id="tab-revise" aria-selected="false" data-panel="panel-revise">Revise &amp; Weak Spots</button>
-        <button type="button" role="tab" id="tab-search" aria-selected="false" data-panel="panel-search">Search Lectures</button>
-        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-panel="panel-settings">Settings</button>
-      </div>
-    </nav>
   </header>
 
   <main class="container">
     <div id="global-banner" class="banner banner-error" role="alert" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-    <!-- OVERVIEW PANEL -->
+    <!-- OVERVIEW (Meridial Obsidian Bento Grid) -->
     <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
-      <div class="kpi-grid">
-        <article class="kpi-card">
-          <span class="kpi-label">Exam Countdown</span>
-          <strong id="kpi-days" class="kpi-value">—</strong>
-          <span id="kpi-level" class="kpi-sub">Set your exam date</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Lectures Opened</span>
-          <strong id="kpi-lectures" class="kpi-value">0</strong>
-          <span id="kpi-topics" class="kpi-sub">0 topics mapped</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Focused Study Plan</span>
-          <strong id="kpi-minutes" class="kpi-value">0 min</strong>
-          <span id="kpi-matched" class="kpi-sub">0 past-paper matches</span>
-        </article>
-        <article class="kpi-card">
-          <span class="kpi-label">Weak Spots</span>
-          <strong id="kpi-weak" class="kpi-value">0</strong>
-          <span id="kpi-got" class="kpi-sub">0 Got it · 0 Doubts</span>
-        </article>
+      <div class="hero-strip">
+        <div>
+          <span class="micro-pill" id="exam-badge-pill">EXAM PLAN READY</span>
+          <h1>Every lecture, every weak spot, <span>one clear signal.</span></h1>
+        </div>
+        <div class="hero-strip-actions">
+          <button id="btn-seed-demo" class="btn btn-ghost btn-sm" type="button">Load Sample Lecture</button>
+          <a href="/install" class="btn btn-white btn-sm">Download Extension</a>
+        </div>
       </div>
 
-      <div class="two-col">
-        <article class="card">
-          <div class="card-head">
-            <h2>Confidence Breakdown</h2>
-            <span id="confidence-pct" class="pill pill-teal">—</span>
+      <div class="bento-frame">
+        <!-- Row 1 Top Left: Target Allocation -->
+        <article class="bento-card b-target">
+          <div class="b-kicker"><i class="dot-live"></i> EXAM TARGET</div>
+          <div class="split-nums">
+            <div><strong id="kpi-days">—</strong><small>countdown</small></div>
+            <span class="slash">/</span>
+            <div><strong id="kpi-minutes">0m</strong><small>focus plan</small></div>
+          </div>
+          <div id="status-chip" class="status-chip">ON TRACK</div>
+          <p class="b-note" id="kpi-level">Level: Intermediate</p>
+          <div class="b-timeline">
+            <div class="tl-row active"><i class="tl-dot"></i><span><b id="kpi-lectures">0</b> lectures opened</span></div>
+            <div class="tl-row"><i class="tl-dot"></i><span><b id="kpi-matched">0</b> past-paper matches</span></div>
+          </div>
+        </article>
+
+        <!-- Row 1 Top Center: Confidence Composition -->
+        <article class="bento-card b-comp">
+          <div class="b-kicker">STUDY COMPOSITION</div>
+          <div class="comp-nums">
+            <div><strong id="pct-got">0%</strong><small>Got it</small></div>
+            <div><strong id="pct-lost">0%</strong><small>Lost</small></div>
+            <div><strong id="pct-doubt">0%</strong><small>Doubts</small></div>
           </div>
           <div class="confidence-bar" aria-label="Confidence breakdown">
             <div id="bar-got" class="cbar-got" style="width: 0%"></div>
@@ -90,29 +99,83 @@
             <div id="bar-wrong" class="cbar-wrong" style="width: 0%"></div>
             <div id="bar-doubt" class="cbar-doubt" style="width: 0%"></div>
           </div>
-          <div class="legend">
-            <span><i class="dot dot-got"></i>Got it (<b id="leg-got">0</b>)</span>
-            <span><i class="dot dot-lost"></i>Lost (<b id="leg-lost">0</b>)</span>
-            <span><i class="dot dot-wrong"></i>Wrong (<b id="leg-wrong">0</b>)</span>
-            <span><i class="dot dot-doubt"></i>Doubts (<b id="leg-doubt">0</b>)</span>
+          <div class="b-foot-label">
+            <span><b id="leg-got">0</b> Got · <b id="leg-lost">0</b> Lost · <b id="leg-wrong">0</b> Wrong · <b id="leg-doubt">0</b> Doubts</span>
+            <span id="confidence-pct">—</span>
           </div>
-          <div class="divider"></div>
-          <p class="muted">Need data to try the dashboard right away?</p>
-          <button id="btn-seed-demo" class="btn btn-secondary" type="button">Load Sample Physics Lecture</button>
         </article>
 
-        <article class="card">
-          <div class="card-head">
-            <h2>Revise First (Weak Topics)</h2>
-            <button id="btn-goto-revise" class="btn-link" type="button">See all →</button>
+        <!-- Row 1 Top Right: Weekly Study Digest -->
+        <article class="bento-card b-digest">
+          <div class="b-kicker">WEEKLY STUDY DIGEST</div>
+          <div class="status-chip chip-warn" id="digest-chip">REVISE FIRST</div>
+          <p class="digest-lead" id="digest-headline">Open a YouTube lecture or load the sample physics chapter to start tracking weak spots.</p>
+          <ul class="digest-list" id="weak-topics-list">
+            <li class="muted">No weak spots recorded yet.</li>
+          </ul>
+          <button id="btn-goto-revise" class="digest-link" type="button">Open Revise Queue →</button>
+        </article>
+
+        <!-- Row 2 Bottom Left: Sparkline Card -->
+        <article class="bento-card b-spark">
+          <div class="b-kicker">TOPIC COVERAGE</div>
+          <div class="big-stat"><strong id="kpi-topics">0</strong><span id="kpi-weak-delta" class="delta">0 weak</span></div>
+          <svg class="spark-svg" viewBox="0 0 280 74" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="currentColor" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path id="spark-area" fill="url(#sparkFill)" d="M0 64 Q40 52 80 48 T160 36 T240 24 L280 18 L280 74 L0 74 Z"/>
+            <path id="spark-line" fill="none" stroke="currentColor" stroke-width="2" d="M0 64 Q40 52 80 48 T160 36 T240 24 L280 18"/>
+          </svg>
+        </article>
+
+        <!-- Row 2 Bottom Center: Study Activity Radar -->
+        <article class="bento-card b-radar">
+          <div class="b-head-inline">
+            <span class="b-kicker">STUDY ACTIVITY</span>
+            <span class="b-sub-tag">MASTERY RADAR</span>
           </div>
-          <div id="weak-topics-list" class="stack-list">
-            <p class="muted">No weak spots recorded yet. Tap “Lost” in the Chrome extension while watching.</p>
+          <div class="radar-grid">
+            <div class="radar-stats">
+              <div><strong id="rad-got">0</strong><small>Got it marks</small></div>
+              <div><strong id="rad-lost">0</strong><small>Lost / Wrong</small></div>
+              <div><strong id="rad-doubt">0</strong><small>Parked doubts</small></div>
+            </div>
+            <svg id="radar-svg" viewBox="0 0 200 180" class="radar-svg" aria-label="Study mastery radar chart">
+              <polygon class="r-grid" points="100,20 162,55 162,125 100,160 38,125 38,55"/>
+              <polygon class="r-grid" points="100,44 140,67 140,113 100,136 60,113 60,67"/>
+              <polygon class="r-grid" points="100,68 119,79 119,101 100,112 81,101 81,79"/>
+              <polygon id="radar-shape" class="r-data" points="100,42 142,68 135,115 100,130 62,112 66,64"/>
+              <text x="100" y="13" text-anchor="middle">Key</text>
+              <text x="172" y="54">Match</text>
+              <text x="172" y="130">Quiz</text>
+              <text x="100" y="175" text-anchor="middle">Got it</text>
+              <text x="10" y="130">Notes</text>
+              <text x="10" y="54">Doubts</text>
+            </svg>
+          </div>
+        </article>
+
+        <!-- Row 2 Bottom Right: Hatched Bar Composition -->
+        <article class="bento-card b-bars">
+          <div class="b-head-inline">
+            <span class="b-kicker">TOPIC BREAKDOWN</span>
+            <span class="status-chip">ALL LECTURES</span>
+          </div>
+          <div class="bar-chart" id="topic-bar-chart">
+            <div class="bar-col"><span class="bar-val" id="bv-lec">0</span><div class="bar-fill hatched" id="bf-lec" style="height:24%"></div><small>Lectures</small></div>
+            <div class="bar-col"><span class="bar-val" id="bv-top">0</span><div class="bar-fill hatched" id="bf-top" style="height:48%"></div><small>Topics</small></div>
+            <div class="bar-col"><span class="bar-val" id="bv-mat">0</span><div class="bar-fill hatched" id="bf-mat" style="height:34%"></div><small>Matched</small></div>
+            <div class="bar-col"><span class="bar-val" id="bv-got">0</span><div class="bar-fill solid" id="bf-got" style="height:64%"></div><small>Got it</small></div>
           </div>
         </article>
       </div>
 
-      <article class="card">
+      <!-- Recent Activity Feed -->
+      <article class="bento-card mt-16">
         <div class="card-head">
           <h2>Recent Study Activity</h2>
         </div>
@@ -124,10 +187,10 @@
 
     <!-- LECTURES PANEL -->
     <section id="panel-lectures" role="tabpanel" aria-labelledby="tab-lectures" hidden>
-      <div class="card">
+      <div class="bento-card">
         <div class="card-head">
           <h2 id="lectures-table-caption">Opened Lectures</h2>
-          <button id="btn-toggle-import" class="btn btn-secondary" type="button">+ Import Transcript</button>
+          <button id="btn-toggle-import" class="btn btn-ghost btn-sm" type="button">+ Import Transcript</button>
         </div>
 
         <form id="import-form" class="subcard stack" hidden>
@@ -140,11 +203,11 @@
               <input id="imp-title" class="input" type="text" required placeholder="e.g. Thermodynamics Chapter 1">
             </label>
           </div>
-          <label>Timestamped Transcript (one line per segment: <code>0:00 text...</code>)
-            <textarea id="imp-transcript" class="textarea" rows="5" required placeholder="0:00 Heat is defined as energy transferred due to temperature difference.&#10;1:10 For example, when ice melts in warm water..."></textarea>
+          <label>Timestamped Transcript (<code>0:00 text...</code>)
+            <textarea id="imp-transcript" class="textarea" rows="5" required placeholder="0:00 Heat is defined as energy transferred due to temperature difference."></textarea>
           </label>
           <div class="row-end">
-            <button type="submit" class="btn btn-primary">Save &amp; Generate Topic Map</button>
+            <button type="submit" class="btn btn-white btn-sm">Save &amp; Map Topics</button>
           </div>
         </form>
 
@@ -167,15 +230,15 @@
         </div>
       </div>
 
-      <article id="lecture-detail-card" class="card" hidden>
+      <article id="lecture-detail-card" class="bento-card" hidden>
         <div class="card-head">
           <div>
             <h2 id="detail-title">Lecture Details</h2>
             <p id="detail-meta" class="muted"></p>
           </div>
           <div class="row">
-            <a id="detail-sheet-link" class="btn btn-primary" target="_blank" rel="noopener">Print Exam Night Sheet</a>
-            <button id="detail-close" class="btn btn-ghost" type="button">Close</button>
+            <a id="detail-sheet-link" class="btn btn-white btn-sm" target="_blank" rel="noopener">Print Exam Night Sheet</a>
+            <button id="detail-close" class="btn btn-ghost btn-sm" type="button">Close</button>
           </div>
         </div>
         <div id="detail-colour-bar" class="detail-bar"></div>
@@ -183,13 +246,11 @@
       </article>
     </section>
 
-    <!-- EXAM PLANNER & MATCH PANEL -->
+    <!-- EXAM MATCH PANEL -->
     <section id="panel-planner" role="tabpanel" aria-labelledby="tab-planner" hidden>
       <div class="two-col">
-        <form id="plan-form" class="card stack">
-          <div class="card-head">
-            <h2>Exam Planner &amp; Exam Match</h2>
-          </div>
+        <form id="plan-form" class="bento-card stack">
+          <h2>Exam Planner &amp; Match</h2>
           <div class="form-row">
             <label>Exam Date
               <input id="plan-date" class="input" type="date">
@@ -214,18 +275,18 @@
               <span>Enable Auto-skip for low-priority segments</span>
             </label>
           </div>
-          <label>Syllabus (paste topics/units)
-            <textarea id="plan-syllabus" class="textarea" rows="4" placeholder="Paste your exam syllabus here…"></textarea>
+          <label>Syllabus
+            <textarea id="plan-syllabus" class="textarea" rows="3" placeholder="Paste your syllabus points…"></textarea>
           </label>
-          <label>Past-Paper Questions (one per line — topics get tagged with exact matching questions)
-            <textarea id="plan-papers" class="textarea" rows="5" placeholder="Q1. State Newton's second law and derive F = ma.&#10;Q2. Define kinetic energy with a solved example."></textarea>
+          <label>Past-Paper Questions (one per line)
+            <textarea id="plan-papers" class="textarea" rows="5" placeholder="Q1. State Newton's second law and derive F = ma."></textarea>
           </label>
           <div class="row-end">
-            <button type="submit" class="btn btn-primary">Save Plan &amp; Run Exam Match</button>
+            <button type="submit" class="btn btn-white btn-sm">Save Plan &amp; Match</button>
           </div>
         </form>
 
-        <article class="card stack">
+        <article class="bento-card stack">
           <h2>Exam Match Results</h2>
           <p id="plan-tip" class="muted">Save your exam date and past-paper questions to tag matching topics across all lectures.</p>
           <div id="plan-matches-list" class="stack-list"></div>
@@ -233,9 +294,9 @@
       </div>
     </section>
 
-    <!-- REVISE & WEAK SPOTS PANEL -->
+    <!-- REVISE PANEL -->
     <section id="panel-revise" role="tabpanel" aria-labelledby="tab-revise" hidden>
-      <div class="card">
+      <div class="bento-card">
         <div class="card-head">
           <h2 id="marks-table-caption">Saved Marks, Mistakes &amp; Parked Doubts</h2>
           <div class="filter-pills" role="group" aria-label="Filter marks by kind">
@@ -267,12 +328,12 @@
 
     <!-- SEARCH PANEL -->
     <section id="panel-search" role="tabpanel" aria-labelledby="tab-search" hidden>
-      <div class="card stack">
+      <div class="bento-card stack">
         <h2>Search My Lectures</h2>
-        <p class="muted">Search across every transcript opened with the Chrome extension or imported here.</p>
+        <p class="muted">Search across every transcript opened with LectureLens.</p>
         <form id="search-form" class="row">
-          <input id="search-input" class="input" type="search" required placeholder="Search a concept, formula, or keyword (e.g. momentum, entropy)…">
-          <button type="submit" class="btn btn-primary">Search</button>
+          <input id="search-input" class="input" type="search" required placeholder="Search a concept, formula, or keyword…">
+          <button type="submit" class="btn btn-white btn-sm">Search</button>
         </form>
         <div id="search-results" class="stack-list"></div>
       </div>
@@ -280,10 +341,10 @@
 
     <!-- SETTINGS PANEL (Appearance only) -->
     <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <article class="card stack settings-solo">
+      <article class="bento-card stack settings-solo">
         <div>
           <h2>Appearance</h2>
-          <p class="muted">Choose how LectureLens looks on your screen. System follows your device preference automatically.</p>
+          <p class="muted">Switch between the signature dark obsidian view, light mode, or your system default.</p>
         </div>
         <div class="theme-picker" role="radiogroup" aria-label="Color theme preference">
           <button type="button" class="pill-btn" data-theme="light dark">System</button>
@@ -296,11 +357,16 @@
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span>© 2026 <strong>Built by team PIXEL TITANS (Mayank Manrow)</strong>. All rights reserved.</span>
-      <span class="footer-links">
+      <div>
+        <strong>© 2026 Team PIXEL TITANS</strong>
+        <div class="team-members">Members: Mayank Manrow · Krish Bansal · Hajot Singh · Japsimran</div>
+      </div>
+      <div class="footer-links">
         <a href="/install">Download Extension</a>
-        <a href="/privacy">Privacy Policy</a>
-      </span>
+        <a href="/download/firefox">Firefox</a>
+        <a href="/download/safari">Mac / Safari</a>
+        <a href="/privacy">Privacy</a>
+      </div>
     </div>
   </footer>
 

@@ -257,6 +257,23 @@ h1 {
 #mini:hover #miniIn { transform: rotate(4deg) scale(1.12) !important; }
 #sub { margin: 16px auto 22px; color: var(--mute); font-size: clamp(13.5px, 1.15vw, 17px); max-width: 520px; }
 .cta-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.browser-row { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.br-pill {
+  height: 30px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid var(--line); background: rgba(251,250,246,0.92);
+  font-size: 12px; font-weight: 600; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  transition: transform 0.25s var(--spring), border-color 0.2s, background 0.2s;
+}
+.br-pill:hover { transform: translateY(-2px); border-color: var(--ink); background: #fff; }
+.deco-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.deco { position: absolute; opacity: 0.24; color: #6f6a61; animation: decoDrift 14s ease-in-out infinite alternate; }
+.deco.d1 { left: 4%; top: 24%; width: 58px; }
+.deco.d2 { right: 5%; top: 22%; width: 52px; animation-delay: -3s; color: #d97706; opacity: 0.34; }
+.deco.d3 { left: 10%; bottom: 19%; width: 64px; animation-delay: -6s; color: #0f766e; opacity: 0.28; }
+.deco.d4 { right: 9%; bottom: 20%; width: 48px; animation-delay: -9s; color: #be185d; opacity: 0.28; }
+.orbit-guide { position: fixed; left: 50%; top: 53%; width: min(84vw, 1180px); height: min(76vh, 640px); transform: translate(-50%, -50%); border: 1px dashed rgba(20,20,20,0.08); border-radius: 42%; pointer-events: none; z-index: 1; }
+@keyframes decoDrift { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-14px) rotate(5deg); } }
 .cta-btn {
   display: inline-flex; align-items: center; gap: 8px;
   height: 46px; padding: 0 22px; border-radius: 99px;
@@ -445,16 +462,25 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
   <div class="intro-corner-tl">Not just watching.<br>Actually studying.</div>
   <button class="intro-skip" id="skipIntro" type="button">Skip →</button>
   <canvas id="introCanvas" width="1200" height="300" aria-label="LectureLens"></canvas>
-  <div class="intro-sub">built by PIXEL TITANS · Mayank Manrow</div>
+  <div class="intro-sub">built by PIXEL TITANS</div>
   <p class="intro-desc">Turn any YouTube lecture into an exam-focused study session — golden playline marks, timestamped EN/Hinglish tutor, PDF notes, quizzes &amp; a 1-page Exam Night Sheet.</p>
   <div class="intro-bar"></div>
+</div>
+
+<!-- Subtle ambient vector graphics -->
+<div class="orbit-guide" aria-hidden="true"></div>
+<div class="deco-layer" aria-hidden="true">
+  <svg class="deco d1" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="10" y="12" width="44" height="40" rx="6"/><path d="M22 12v40M30 24h16M30 33h12M30 42h8"/></svg>
+  <svg class="deco d2" viewBox="0 0 64 64" fill="currentColor"><path d="M32 6l7.5 16.5L57 24.5 44 37l3.2 18L32 46l-15.2 9L20 37 7 24.5l17.5-2z"/></svg>
+  <svg class="deco d3" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="32" cy="32" r="22"/><polygon points="27,22 44,32 27,42" fill="currentColor" stroke="none"/></svg>
+  <svg class="deco d4" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10 46 Q22 10 34 32 T56 18" stroke-linecap="round"/><circle cx="34" cy="32" r="4" fill="currentColor"/></svg>
 </div>
 
 <!-- ==================== 3D BOOK LIBRARY STAGE ==================== -->
 <div id="stage"></div>
 
 <div id="top">
-  <div id="logo">LectureLens<small>by PIXEL TITANS · Mayank Manrow</small></div>
+  <div id="logo">LectureLens<small>by PIXEL TITANS</small></div>
   <div id="search">
     <label id="sbox">
       <svg viewBox="0 0 16 16" fill="none" stroke="#141414" stroke-width="1.6"><circle cx="7" cy="7" r="5.2"/><path d="m11 11 3.6 3.6"/></svg>
@@ -478,8 +504,14 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
   <h1>Every <span id="mini" title="Shuffle the shelf"><span id="miniIn"><span class="mf a"></span><span class="mf b"></span></span></span> Feature.<br>One Study Shelf.</h1>
   <p id="sub">Spin the shelf or click any book to explore what LectureLens does inside YouTube — free, fast, and connected to your Student Dashboard.</p>
   <div class="cta-row">
-    <a class="cta-btn cta-teal" href="/download/extension">⬇ Download Extension (.zip)</a>
+    <a class="cta-btn cta-teal" href="/download/extension">⬇ Chrome / Edge (.zip)</a>
     <a class="cta-btn cta-dark" href="/dashboard">Open Student Dashboard →</a>
+  </div>
+  <div class="browser-row" aria-label="Download for other browsers">
+    <a class="br-pill" href="/download/extension">Chrome</a>
+    <a class="br-pill" href="/download/extension">Edge (Free)</a>
+    <a class="br-pill" href="/download/firefox">Firefox (Free)</a>
+    <a class="br-pill" href="/download/safari">Mac / Safari</a>
   </div>
   <div id="chips"></div>
 </div>
@@ -505,7 +537,7 @@ body.focus #hint, body.focus #meta { opacity: 0 !important; pointer-events: none
 
 <div id="hint">
   <span><b>Drag</b> to throw · <b>Scroll</b> to spin · <b>Click</b> any book to open</span>
-  <span class="rights">© 2026 Built by team <b>PIXEL TITANS (Mayank Manrow)</b> · <a href="/privacy" style="text-decoration:underline">Privacy</a></span>
+  <span class="rights">© 2026 Team <b>PIXEL TITANS</b> · <span style="font-size:10px;opacity:.85">Members: Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran</span> · <a href="/privacy" style="text-decoration:underline">Privacy</a></span>
 </div>
 
 <div id="layoutBtns">

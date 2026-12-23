@@ -238,12 +238,28 @@ class TestLectureLensAPI(unittest.TestCase):
         inst = client.get("/install")
         self.assertEqual(inst.status_code, 200)
         self.assertIn("/download/extension", inst.text)
-        self.assertIn("PIXEL TITANS", inst.text)
-        self.assertIn("Mayank Manrow", inst.text)
+        self.assertIn("/download/firefox", inst.text)
+        self.assertIn("/download/safari", inst.text)
+        self.assertIn('<div class="intro-sub">built by PIXEL TITANS</div>', inst.text)
+        for member in ("Mayank Manrow", "Krish Bansal", "Hajot Singh", "Japsimran"):
+            self.assertIn(member, inst.text)
 
         zp = client.get("/download/extension")
         self.assertEqual(zp.status_code, 200)
         self.assertIn("application/zip", zp.headers.get("content-type", ""))
+
+        import io, json, zipfile
+        fz = client.get("/download/firefox")
+        self.assertEqual(fz.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(fz.content)) as z:
+            fm = json.loads(z.read("manifest.json"))
+            self.assertIn("gecko", fm["browser_specific_settings"])
+
+        sz = client.get("/download/safari")
+        self.assertEqual(sz.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(sz.content)) as z:
+            self.assertIn("README-MAC-SAFARI.txt", z.namelist())
+            self.assertIn("extension/manifest.json", z.namelist())
 
     def test_10_notes_upload_and_tutor_integration(self):
         saved = client.post(

@@ -242,6 +242,101 @@ def download_extension():
     )
 
 
+@app.get("/download/firefox", include_in_schema=False)
+def download_firefox_extension():
+    """Stream a Firefox-compatible WebExtension ZIP (free $0 install & AMO ready)."""
+    import io
+    import json
+    import zipfile
+    from fastapi.responses import StreamingResponse
+
+    ext_dir = BASE_DIR.parent / "extension"
+    if not ext_dir.exists():
+        raise HTTPException(status_code=404, detail="Extension folder not found")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(ext_dir.rglob("*")):
+            if not file_path.is_file():
+                continue
+            rel = file_path.relative_to(ext_dir)
+            rel_str = rel.as_posix()
+            if rel.name.startswith(".") or ".env" in rel_str or "CHROMEWEBSTORE" in rel_str:
+                continue
+            if rel_str == "manifest.json":
+                manifest = json.loads(file_path.read_text(encoding="utf-8"))
+                manifest["browser_specific_settings"] = {
+                    "gecko": {
+                        "id": "lecturelens@pixeltitans.app",
+                        "strict_min_version": "121.0",
+                    }
+                }
+                manifest["background"] = {"scripts": ["background.js"]}
+                zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+            else:
+                zf.write(file_path, arcname=rel_str)
+        zf.writestr(
+            "INSTALL-FIREFOX.txt",
+            "LectureLens for Firefox (100% Free - $0)\n"
+            "========================================\n"
+            "1. Unzip this folder.\n"
+            "2. Open Firefox and go to: about:debugging#/runtime/this-firefox\n"
+            "3. Click 'Load Temporary Add-on...' and select manifest.json inside this folder.\n"
+            "4. For permanent free install: upload this ZIP at https://addons.mozilla.org/developers/ ($0 free!).\n"
+            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)\n",
+        )
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="lecturelens-firefox.zip"'},
+    )
+
+
+@app.get("/download/safari", include_in_schema=False)
+def download_safari_mac_bundle():
+    """Stream the Mac / Safari converter bundle with free local Xcode instructions."""
+    import io
+    import zipfile
+    from fastapi.responses import StreamingResponse
+
+    ext_dir = BASE_DIR.parent / "extension"
+    if not ext_dir.exists():
+        raise HTTPException(status_code=404, detail="Extension folder not found")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(ext_dir.rglob("*")):
+            if not file_path.is_file():
+                continue
+            rel = file_path.relative_to(ext_dir)
+            rel_str = rel.as_posix()
+            if rel.name.startswith(".") or ".env" in rel_str or "CHROMEWEBSTORE" in rel_str:
+                continue
+            zf.write(file_path, arcname=f"extension/{rel_str}")
+        zf.writestr(
+            "README-MAC-SAFARI.txt",
+            "LectureLens for Mac & Safari (Free Local Method - $0)\n"
+            "=====================================================\n"
+            "Option A (Fastest on Mac - 30 sec, $0):\n"
+            "  Use Chrome, Brave, Edge, or Arc on Mac -> Load unpacked from the extension/ folder.\n\n"
+            "Option B (Native Safari on Mac - $0 locally with Xcode):\n"
+            "  1. Install free Xcode from the Mac App Store.\n"
+            "  2. In Terminal inside this unzipped folder, run:\n"
+            "       xcrun safari-web-extension-converter ./extension --project-location ./LectureLensSafari\n"
+            "  3. Click Run (Play) in Xcode -> Safari -> Settings -> Extensions -> enable LectureLens!\n"
+            "  4. Note: Apple charges $99/yr only to publish publicly on the App Store.\n"
+            "     Running locally on your own Mac is 100% free ($0).\n"
+            "\nBuilt by team PIXEL TITANS (Mayank Manrow, Krish Bansal, Hajot Singh, Japsimran)\n",
+        )
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="lecturelens-mac-safari.zip"'},
+    )
+
+
 @app.get("/install", response_class=HTMLResponse, include_in_schema=False)
 def serve_install_page():
     """Serve the 3s liquid-chrome intro + 3D interactive Book Library landing page."""
